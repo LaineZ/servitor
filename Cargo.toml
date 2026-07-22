@@ -1,0 +1,24 @@
+[package]
+name = "servitor"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+embedded-hal = "1.0"
+nb = "1"
+cortex-m = "0.7.7"
+cortex-m-rt = "0.7.5"
+# Panic behaviour, see https://crates.io/keywords/panic-impl for alternatives
+panic-halt = "1.0.0"
+fugit = "0.3.9"
+rtt-target = "0.6.2"
+
+
+[dependencies.stm32f1xx-hal]
+version = "0.11.0"
+features = ["stm32f103"]
+
+[profile.dev]
+opt-level = "z"
+lto = true
+codegen-units = 1
