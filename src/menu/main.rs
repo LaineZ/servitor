@@ -1,4 +1,4 @@
-use core::str::FromStr;
+use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use rtt_target::rprintln;
@@ -6,27 +6,16 @@ use rtt_target::rprintln;
 use crate::{menu::{Action, LcdString, Menu, Screen, Ui, settings::Settings}, state::State};
 
 pub struct Main {
-    entries: [LcdString; 3],
 }
 
 impl Main {
     pub fn new() -> Self {
-        Self {
-            entries: [
-                LcdString::from_str("PWM generator").unwrap(),
-                LcdString::from_str("Servo tester").unwrap(),
-                LcdString::from_str("Settings").unwrap(),
-            ]
-        }
+        Self {}
     }
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
-    fn entries(&self) -> &[LcdString] {
-        &self.entries
-    }
-
-    fn button(&mut self, pos: u8, state: &State) -> Action {
+    fn button(&mut self, pos: u8, _state: &State) -> Action {
         match pos {
             2 => {
                  Action::Open(Screen::Settings(Settings::new())) 
@@ -36,5 +25,18 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
                 Action::None
             }
         }
+    }
+
+    fn len(&self) -> u8 {
+        3
+    }
+
+    fn entry(&self, index: u8, _state: &State, buf: &mut LcdString) {
+        match index {
+            0 => write!(buf, "PWM generator").unwrap_or_default(),
+            1 => write!(buf, "Servo tester").unwrap_or_default(),
+            2 => write!(buf, "Settings").unwrap_or_default(),
+            _ => {}
+        };
     }
 }

@@ -1,8 +1,9 @@
 pub mod main;
+pub mod pwm_generator;
 pub mod settings;
 
-
 use ag_lcd::LcdDisplay;
+use core::fmt::Write;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
 use crate::{menu::main::Main, state::State};
@@ -28,22 +29,43 @@ impl Screen {
         }
     }
 
+    fn get<T: OutputPin + Sized, D: DelayNs + Sized>(&self) -> &dyn Menu<T, D> {
+        match self {
+            Screen::Main(x) => x,
+            Screen::Settings(x) => x,
+        }
+    }
+
     fn is_main(&self) -> bool {
         match self {
             Screen::Main(x) => true,
-            _ => false
+            _ => false,
         }
     }
 }
 
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
-    fn entries(&self) -> &[LcdString];
+    fn len(&self) -> u8;
+    fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
     fn encoder(&mut self, delta: i8) {}
     fn button(&mut self, pos: u8, state: &State) -> Action;
-    fn update(&mut self, state: &State) -> bool {
-        false
+    fn update(&mut self, state: &State) {}
+}
+
+fn print_line<T, D>(lcd: &mut LcdDisplay<T, D>, row: u8, selected: bool, text: &str)
+where
+    T: OutputPin,
+    D: DelayNs,
+{
+    lcd.set_position(0, row);
+    lcd.print(if selected { ">" } else { " " });
+
+    lcd.set_position(1, row);
+    lcd.print(text);
+
+    for _ in text.len()..14 {
+        lcd.print(" ");
     }
-    fn clear_dirty(&mut self) {}
 }
 
 pub struct Ui<T, D>
@@ -72,25 +94,24 @@ where
     }
 
     fn draw_scroll_icon(&mut self) {
-        let len = self.current_menu.get_mut::<T, D>().entries().len() as u8;
-
+        let len = self.current_menu.get_mut::<T, D>().len();
         if len <= 2 {
             return;
         }
-        
+
         let can_up = self.scroll > 0;
         let can_down = self.scroll + 2 < len;
-    
+
         match (can_up, can_down) {
-            (false, true)  => {
+            (false, true) => {
                 self.lcd.set_character(1, crate::graphics::ARROW_DOWN);
-            },
-            (true, false)  => {
+            }
+            (true, false) => {
                 self.lcd.set_character(1, crate::graphics::ARROW_UP);
-            },
-            (true, true)   => {
+            }
+            (true, true) => {
                 self.lcd.set_character(1, crate::graphics::ARROW_UP_DOWN);
-            },
+            }
             _ => {}
         }
 
@@ -104,15 +125,14 @@ where
         self.cursor = 0;
         self.scroll = 0;
     }
-    
+
     pub fn move_cursor(&mut self, delta: i8) {
-        let len = self.current_menu.get_mut::<T, D>().entries().len() as i16;
-    
+        let len = self.current_menu.get_mut::<T, D>().len() as i16;
         let mut index = self.scroll as i16 + self.cursor as i16;
         index += delta as i16;
-    
+
         index = index.clamp(0, len - 1);
-    
+
         if index < self.scroll as i16 {
             self.lcd.clear();
             self.scroll = index as u8;
@@ -132,13 +152,13 @@ where
         match action {
             Action::Open(screen) => {
                 self.switch_screen(screen);
-            },
+            }
             Action::ToggleBacklight => {
                 state.toggle_backlight();
             }
             _ => {}
         }
-        
+
         self.sync(state);
     }
 
@@ -152,35 +172,26 @@ where
 
     pub fn back(&mut self) {
         if !self.current_menu.is_main() {
-            self.switch_screen(Screen::Main(Main::new()));   
+            self.switch_screen(Screen::Main(Main::new()));
         }
     }
-    
+
     pub fn update(&mut self, state: &State) {
         let menu = self.current_menu.get_mut::<T, D>();
-        if menu.update(state) {
-            self.lcd.clear();
-            menu.clear_dirty();
-        }
-        
-        let entries = menu.entries();
+        menu.update(state);
+        let len = menu.len();
+        let mut buf = LcdString::new();
+
         for row in 0..2 {
-            self.lcd.set_position(0, row);
-    
-            let index = self.scroll as usize + row as usize;
-            if index >= entries.len() {
-                self.lcd.print("                ");
+             buf.clear();
+            let index = self.scroll + row;
+            if index >= len {
+                self.lcd.print("              ");
                 continue;
             }
-    
-            if row == self.cursor {
-                self.lcd.print(">");
-            } else {
-                self.lcd.print(" ");
-            }
 
-            self.lcd.set_position(1, row);
-            self.lcd.print(entries[index].as_str());
+            menu.entry(index, &state, &mut buf);
+            print_line(&mut self.lcd, row, row == self.cursor, &buf);
         }
         self.draw_scroll_icon();
     }

@@ -14,13 +14,13 @@ pub mod button;
 pub mod state;
 
 use cortex_m_rt::entry;
-use rtt_target::{rprintln, rtt_init_print};
+use rtt_target::{rtt_init_print};
 use stm32f1xx_hal::{i2c, pac, prelude::*, timer::FTimerUs};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use panic_rtt_target as _;
 use port_expander::dev::pcf8574::Pcf8574;
 
-use crate::{button::Button, graphics::{ARROW_DOWN, battery_rows}, menu::Ui, state::State};
+use crate::{button::Button, menu::Ui, state::State};
 
 
 #[entry]
@@ -40,8 +40,8 @@ fn main() -> ! {
     let mut back_btn = gpioa.pa3.into_pull_up_input(&mut gpioa.crl);
     let mut button2 = gpioa.pa4.into_pull_up_input(&mut gpioa.crl);
 
-    let pa0 = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
-    let pa1 = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
+    let encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
+    let encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
 
     let tim2 = dp.TIM2;
 
@@ -86,8 +86,6 @@ fn main() -> ! {
         .with_cursor(Cursor::Off)
         .with_lines(Lines::TwoLines)
         .build();
-
-    lcd.set_character(1, ARROW_DOWN);
     lcd.home();
     let mut ui = Ui::new(lcd);
     let mut state = State::new();
