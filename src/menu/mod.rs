@@ -3,22 +3,37 @@ pub mod pwm_generator;
 pub mod settings;
 
 use ag_lcd::LcdDisplay;
-use core::fmt::Write;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
+use fugit::HertzU32;
+use rtt_target::rprintln;
 
-use crate::{menu::main::Main, state::State};
+use crate::{
+    EncoderSpeed,
+    menu::{main::Main, pwm_generator::PwmGenerator},
+    state::State,
+};
 
 pub type LcdString = heapless::String<14>;
 
 pub enum Screen {
     Main(main::Main),
     Settings(settings::Settings),
+    PwmGenerator(pwm_generator::PwmGenerator),
 }
 
 pub enum Action {
     None,
     ToggleBacklight,
+    EnterEdit,
+    SetFrequency(HertzU32),
+    SetDutyCycle(u8),
     Open(Screen),
+}
+
+pub enum SelectionType {
+    None,
+    Selected,
+    Focused,
 }
 
 impl Screen {
@@ -26,6 +41,7 @@ impl Screen {
         match self {
             Screen::Main(x) => x,
             Screen::Settings(x) => x,
+            Screen::PwmGenerator(x) => x,
         }
     }
 
@@ -33,12 +49,13 @@ impl Screen {
         match self {
             Screen::Main(x) => x,
             Screen::Settings(x) => x,
+            Screen::PwmGenerator(x) => x,
         }
     }
 
     fn is_main(&self) -> bool {
         match self {
-            Screen::Main(x) => true,
+            Screen::Main(_x) => true,
             _ => false,
         }
     }
@@ -47,18 +64,24 @@ impl Screen {
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
     fn len(&self) -> u8;
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
-    fn encoder(&mut self, delta: i8) {}
+    fn encoder_edit(&mut self, _delta: i16, _speed: EncoderSpeed, _state: &State) -> Action {
+        Action::None
+    }
     fn button(&mut self, pos: u8, state: &State) -> Action;
-    fn update(&mut self, state: &State) {}
+    fn update(&mut self, _state: &State) {}
 }
 
-fn print_line<T, D>(lcd: &mut LcdDisplay<T, D>, row: u8, selected: bool, text: &str)
+fn print_line<T, D>(lcd: &mut LcdDisplay<T, D>, row: u8, selection: SelectionType, text: &str)
 where
     T: OutputPin,
     D: DelayNs,
 {
     lcd.set_position(0, row);
-    lcd.print(if selected { ">" } else { " " });
+    lcd.print(match selection {
+        SelectionType::None => " ",
+        SelectionType::Selected => ">",
+        SelectionType::Focused => "*",
+    });
 
     lcd.set_position(1, row);
     lcd.print(text);
@@ -74,6 +97,7 @@ where
     D: DelayNs + Sized,
 {
     current_menu: Screen,
+    focused: bool,
     cursor: u8,
     scroll: u8,
     lcd: LcdDisplay<T, D>,
@@ -87,6 +111,7 @@ where
     pub fn new(lcd: LcdDisplay<T, D>) -> Self {
         Self {
             lcd,
+            focused: false,
             cursor: 0,
             scroll: 0,
             current_menu: Screen::Main(main::Main::new()),
@@ -126,10 +151,10 @@ where
         self.scroll = 0;
     }
 
-    pub fn move_cursor(&mut self, delta: i8) {
+    fn move_cursor(&mut self, delta: i16) {
         let len = self.current_menu.get_mut::<T, D>().len() as i16;
         let mut index = self.scroll as i16 + self.cursor as i16;
-        index += delta as i16;
+        index += delta;
 
         index = index.clamp(0, len - 1);
 
@@ -146,19 +171,44 @@ where
         }
     }
 
-    pub fn press(&mut self, state: &mut State) {
-        let menu = self.current_menu.get_mut::<T, D>();
-        let action = menu.button(self.cursor + self.scroll, state);
-        match action {
-            Action::Open(screen) => {
-                self.switch_screen(screen);
-            }
-            Action::ToggleBacklight => {
-                state.toggle_backlight();
-            }
-            _ => {}
-        }
+    pub fn update_cursor(&mut self, delta: i16, speed: EncoderSpeed, state: &mut State) {
+        if !self.focused {
+            self.move_cursor(delta);
+        } else {
+            let menu = self.current_menu.get_mut::<T, D>();
+            match menu.encoder_edit(delta, speed, state) {
+                Action::SetFrequency(freq) => {
+                    state.frequency = freq;
+                }
 
+                Action::SetDutyCycle(value) => {
+                    state.duty_cycle = value;
+                }
+
+                _ => {}
+            }
+        }
+    }
+
+    pub fn press(&mut self, state: &mut State) {
+        if !self.focused {
+            let menu = self.current_menu.get_mut::<T, D>();
+            let action = menu.button(self.cursor + self.scroll, state);
+            match action {
+                Action::Open(screen) => {
+                    self.switch_screen(screen);
+                }
+                Action::ToggleBacklight => {
+                    state.toggle_backlight();
+                }
+                Action::EnterEdit => {
+                    self.focused = true;
+                }
+                _ => {}
+            }
+        } else {
+            self.focused = false;
+        }
         self.sync(state);
     }
 
@@ -173,6 +223,7 @@ where
     pub fn back(&mut self) {
         if !self.current_menu.is_main() {
             self.switch_screen(Screen::Main(Main::new()));
+            self.focused = false;
         }
     }
 
@@ -183,7 +234,7 @@ where
         let mut buf = LcdString::new();
 
         for row in 0..2 {
-             buf.clear();
+            buf.clear();
             let index = self.scroll + row;
             if index >= len {
                 self.lcd.print("              ");
@@ -191,7 +242,18 @@ where
             }
 
             menu.entry(index, &state, &mut buf);
-            print_line(&mut self.lcd, row, row == self.cursor, &buf);
+
+            let selection_type = if row == self.cursor {
+                if self.focused {
+                    SelectionType::Focused
+                } else {
+                    SelectionType::Selected
+                }
+            } else {
+                SelectionType::None
+            };
+
+            print_line(&mut self.lcd, row, selection_type, &buf);
         }
         self.draw_scroll_icon();
     }

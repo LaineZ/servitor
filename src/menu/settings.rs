@@ -3,7 +3,7 @@ use core::fmt::Write;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
 use crate::{
-    menu::{Action, LcdString, Menu, Ui},
+    menu::{Action, LcdString, Menu},
     state::State,
 };
 
@@ -16,12 +16,9 @@ impl Settings {
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
-
     fn button(&mut self, pos: u8, _state: &State) -> Action {
         match pos {
-            0 => {
-                Action::ToggleBacklight
-            }
+            0 => Action::ToggleBacklight,
             _ => Action::None,
         }
     }
@@ -34,7 +31,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
         match index {
             0 => {
                 if state.backlight_on {
-                    write!(buf, "Backlight: ON").unwrap();   
+                    write!(buf, "Backlight: ON").unwrap();
                 } else {
                     write!(buf, "Backlight: OFF").unwrap()
                 }

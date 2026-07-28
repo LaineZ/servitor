@@ -3,10 +3,12 @@ use core::fmt::Write;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use rtt_target::rprintln;
 
-use crate::{menu::{Action, LcdString, Menu, Screen, Ui, settings::Settings}, state::State};
+use crate::{
+    menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
+    state::State,
+};
 
-pub struct Main {
-}
+pub struct Main {}
 
 impl Main {
     pub fn new() -> Self {
@@ -17,9 +19,8 @@ impl Main {
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
     fn button(&mut self, pos: u8, _state: &State) -> Action {
         match pos {
-            2 => {
-                 Action::Open(Screen::Settings(Settings::new())) 
-            }
+            0 => Action::Open(Screen::PwmGenerator(PwmGenerator::new())),
+            2 => Action::Open(Screen::Settings(Settings::new())),
             _ => {
                 rprintln!("selected: {}", pos);
                 Action::None

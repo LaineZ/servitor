@@ -8,40 +8,61 @@
 #![no_std]
 #![no_main]
 
+pub mod button;
 pub mod graphics;
 pub mod menu;
-pub mod button;
 pub mod state;
 
-use cortex_m_rt::entry;
-use rtt_target::{rtt_init_print};
-use stm32f1xx_hal::{i2c, pac, prelude::*, timer::FTimerUs};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
+use cortex_m_rt::entry;
 use panic_rtt_target as _;
 use port_expander::dev::pcf8574::Pcf8574;
+use rtt_target::{rprintln, rtt_init_print};
+use stm32f1xx_hal::{i2c, pac, prelude::*, rcc, timer::FTimerUs};
 
 use crate::{button::Button, menu::Ui, state::State};
 
+#[derive(Copy, Clone, Eq, PartialEq)]
+pub enum EncoderSpeed {
+    Slow,
+    Normal,
+    Fast,
+    VeryFast,
+    BlazinglyFast,
+}
 
 #[entry]
 fn main() -> ! {
     rtt_init_print!();
     // Get access to the core peripherals from the cortex-m crate
-    let cp = cortex_m::Peripherals::take().unwrap();
+
+    let mut cp = cortex_m::Peripherals::take().unwrap();
+
+    cp.DCB.enable_trace();
+    cp.DWT.enable_cycle_counter();
+
     // Get access to the device specific peripherals from the peripheral access crate
     let dp = pac::Peripherals::take().unwrap();
     dp.RCC.apb1enr().modify(|_, w| w.tim2en().enabled());
-    let mut rcc = dp.RCC.constrain();
+    let mut flash = dp.FLASH.constrain();
+    let mut rcc = dp.RCC.freeze(
+        rcc::Config::hse(8.MHz())
+            .sysclk(72.MHz())
+            .pclk1(28.MHz())
+            .adcclk(14.MHz()),
+        &mut flash.acr,
+    );
     let mut afio = dp.AFIO.constrain(&mut rcc);
+
     let gpiob = dp.GPIOB.split(&mut rcc);
     let mut gpioa = dp.GPIOA.split(&mut rcc);
 
     let mut encoder_button = Button::new(gpioa.pa2.into_pull_up_input(&mut gpioa.crl));
-    let mut back_btn = gpioa.pa3.into_pull_up_input(&mut gpioa.crl);
-    let mut button2 = gpioa.pa4.into_pull_up_input(&mut gpioa.crl);
+    let back_btn = gpioa.pa3.into_pull_up_input(&mut gpioa.crl);
+    let _button2 = gpioa.pa4.into_pull_up_input(&mut gpioa.crl);
 
-    let encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
-    let encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
+    let _encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
+    let _encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
 
     let tim2 = dp.TIM2;
 
@@ -51,19 +72,17 @@ fn main() -> ! {
             w.cc2s().ti2();
             w.ic1f().bits(0b0010);
             w.ic2f().bits(0b0010)
-        });   
+        });
     }
 
-    tim2.smcr().modify(|_, w| {
-        w.sms().encoder_mode_3()
-    });
+    tim2.smcr().modify(|_, w| w.sms().encoder_mode_3());
 
     tim2.cr1().modify(|_, w| w.cen().set_bit());
-    
+
     let scl = gpiob.pb8;
     let sda = gpiob.pb9;
 
-    let mut i2c = dp.I2C1.remap(&mut afio.mapr).blocking_i2c(
+    let i2c = dp.I2C1.remap(&mut afio.mapr).blocking_i2c(
         (scl, sda),
         i2c::Mode::Standard {
             frequency: 400.kHz(),
@@ -75,10 +94,8 @@ fn main() -> ! {
         1000,
     );
 
-    
-
-    let mut delay2 = FTimerUs::new(dp.TIM3, &mut rcc).delay();
-    let mut delay = cp.SYST.delay(&rcc.clocks);
+    let delay2 = FTimerUs::new(dp.TIM3, &mut rcc).delay();
+    let _delay = cp.SYST.delay(&rcc.clocks);
 
     let mut i2c_expander = Pcf8574::new(i2c, true, true, true);
 
@@ -92,15 +109,24 @@ fn main() -> ! {
 
     let mut last = tim2.cnt().read().cnt().bits() as i16 / 4;
 
-    loop {
+    rprintln!("sysclk: {:?}", rcc.clocks.sysclk());
 
+    loop {
         let counter = tim2.cnt().read().cnt().bits() as i16;
         let now = counter / 4;
         let delta = last.wrapping_sub(now);
-        
+
         if delta != 0 {
             last = now;
-            ui.move_cursor(delta as i8);
+            let speed = match delta.abs() {
+                1 => EncoderSpeed::Slow,
+                2 => EncoderSpeed::Normal,
+                4 => EncoderSpeed::Fast,
+                5 => EncoderSpeed::VeryFast,
+                _ => EncoderSpeed::BlazinglyFast,
+            };
+
+            ui.update_cursor(delta.clamp(-1, 1), speed, &mut state);
         }
 
         if encoder_button.click() {
@@ -110,17 +136,16 @@ fn main() -> ! {
         if back_btn.is_low() {
             ui.back();
         }
-        
+
         ui.update(&state);
 
         // lcd.set_position(15, 1);
-        // lcd.write(1); 
+        // lcd.write(1);
         // for i in 0..7 {
         //     lcd.set_character(0, battery_rows(i));
         //     lcd.set_position(15, 0);
         //     delay.delay_ms(200_u16);
-        //     lcd.write(0);   
+        //     lcd.write(0);
         // }
-        
     }
 }
