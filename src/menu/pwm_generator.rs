@@ -1,4 +1,7 @@
 use core::fmt::Write;
+#[allow(unused_imports)]
+use micromath::F32Ext;
+
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
@@ -10,29 +13,38 @@ fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     let freq_hz = frequency.to_Hz();
 
     if freq_hz < 1_000 {
-        write!(buf, "{} Hz", freq_hz).unwrap();
+        write!(buf, "{}Hz", freq_hz).unwrap();
     } else if freq_hz < 1_000_000 {
-        let whole = freq_hz / 1_000;
-        let frac = freq_hz % 1_000;
+        let whole = freq_hz / 1_00;
+        let frac = freq_hz % 1_00;
 
-        write!(buf, "{}.{:03} kHz", whole, frac).unwrap();
+        write!(buf, "{}.{:02}kHz", whole, frac).unwrap();
     } else {
         let whole = freq_hz / 1_000_000;
         let frac = (freq_hz % 1_000_000) / 1_000;
 
-        write!(buf, "{}.{:03} MHz", whole, frac).unwrap();
+        write!(buf, "{}.{:03}MHz", whole, frac).unwrap();
     }
 }
 
 fn frequency_step(freq: u32, speed: EncoderSpeed) -> u32 {
-    let base = if freq < 1_000_000 { 1 } else { 1000 };
+    
+    let digits = (((freq as f32).log10()).floor() + 1.0) as u8;
+
+    rprintln!("{}", digits);
+    
+    let base = match digits {
+        _ => 1,
+        4..5 => 100,
+        6 => 1000,
+    };
 
     let mult = match speed {
         EncoderSpeed::Slow => 1,
-        EncoderSpeed::Normal => 10,
-        EncoderSpeed::Fast => 100,
-        EncoderSpeed::VeryFast => 500,
-        EncoderSpeed::BlazinglyFast => 1000,
+        EncoderSpeed::Normal => 5,
+        EncoderSpeed::Fast => 50,
+        EncoderSpeed::VeryFast => 250,
+        EncoderSpeed::BlazinglyFast => 500,
     };
 
     base * mult

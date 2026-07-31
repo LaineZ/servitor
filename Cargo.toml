@@ -16,6 +16,7 @@ ag-lcd = { version = "0.3.0", features = ["i2c", "port-expander"] }
 port-expander = "0.6.5"
 heapless = "0.9.3"
 panic-rtt-target = "0.2.0"
+micromath = "2.1.0"
 
 [[bin]]
 name = "servitor"

@@ -64,6 +64,8 @@ fn main() -> ! {
     let _encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
     let _encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
 
+    let pa6 = gpioa.pa6.into_alternate_push_pull(&mut gpioa.crl);
+
     let tim2 = dp.TIM2;
 
     unsafe {
