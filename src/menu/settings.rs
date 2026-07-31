@@ -24,7 +24,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
     }
 
     fn len(&self) -> u8 {
-        1
+        2
     }
 
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString) {
@@ -35,6 +35,12 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
                 } else {
                     write!(buf, "Backlight: OFF").unwrap()
                 }
+            }
+
+            1 => {
+                let whole = state.battery_mv / 1000;
+                let frac = (state.battery_mv % 1000) / 10;
+                write!(buf, "VBat: {}.{:02}V", whole, frac).unwrap()
             }
 
             _ => {}

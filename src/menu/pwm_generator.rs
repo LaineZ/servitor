@@ -2,12 +2,15 @@ use core::fmt::Write;
 #[allow(unused_imports)]
 use micromath::F32Ext;
 
-
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
 use rtt_target::rprintln;
 
-use crate::{menu::{Action, LcdString, Menu}, state::State, EncoderSpeed};
+use crate::{
+    EncoderSpeed,
+    menu::{Action, LcdString, Menu},
+    state::State,
+};
 
 fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     let freq_hz = frequency.to_Hz();
@@ -28,11 +31,10 @@ fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
 }
 
 fn frequency_step(freq: u32, speed: EncoderSpeed) -> u32 {
-    
     let digits = (((freq as f32).log10()).floor() + 1.0) as u8;
 
     rprintln!("{}", digits);
-    
+
     let base = match digits {
         _ => 1,
         4..5 => 100,
@@ -85,9 +87,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                     write!(buf, "D OFF").unwrap_or_default()
                 }
             }
-            2 => {
-                write!(buf, "Presets").unwrap_or_default()
-            }
+            2 => write!(buf, "Presets").unwrap_or_default(),
             _ => {}
         };
     }
@@ -104,7 +104,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                     .clamp(10, 1_000_000);
 
                 Action::SetFrequency(HertzU32::from_raw(new_freq))
-            },
+            }
             Editing::DutyCycle => {
                 Action::SetDutyCycle((state.duty_cycle as i16 + delta).clamp(0, 100) as u8)
             }

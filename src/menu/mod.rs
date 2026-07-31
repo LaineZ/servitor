@@ -8,7 +8,7 @@ use fugit::HertzU32;
 use rtt_target::rprintln;
 
 use crate::{
-    EncoderSpeed,
+    EncoderSpeed, graphics,
     menu::{main::Main, pwm_generator::PwmGenerator},
     state::State,
 };
@@ -256,5 +256,11 @@ where
             print_line(&mut self.lcd, row, selection_type, &buf);
         }
         self.draw_scroll_icon();
+
+        self.lcd.set_position(15, 1);
+        self.lcd.write(1);
+        self.lcd.set_character(0, graphics::battery_rows(state.battery_level()));
+        self.lcd.set_position(15, 0);
+        self.lcd.write(0);
     }
 }

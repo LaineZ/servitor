@@ -8,19 +8,21 @@
 #![no_std]
 #![no_main]
 
+mod battery;
 pub mod button;
 pub mod graphics;
 pub mod menu;
 pub mod state;
 
+use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
 use panic_rtt_target as _;
 use port_expander::dev::pcf8574::Pcf8574;
 use rtt_target::{rprintln, rtt_init_print};
-use stm32f1xx_hal::{i2c, pac, prelude::*, rcc, timer::FTimerUs};
-
-use crate::{button::Button, menu::Ui, state::State};
+use stm32f1xx_hal::adc::SampleTime;
+use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc, timer::FTimerUs};
+use crate::battery::Battery;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 pub enum EncoderSpeed {
@@ -56,6 +58,7 @@ fn main() -> ! {
 
     let gpiob = dp.GPIOB.split(&mut rcc);
     let mut gpioa = dp.GPIOA.split(&mut rcc);
+    let mut adc1 = adc::Adc::new(dp.ADC1, &mut rcc);
 
     let mut encoder_button = Button::new(gpioa.pa2.into_pull_up_input(&mut gpioa.crl));
     let back_btn = gpioa.pa3.into_pull_up_input(&mut gpioa.crl);
@@ -63,6 +66,7 @@ fn main() -> ! {
 
     let _encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
     let _encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
+    let mut battery_divider = gpioa.pa5.into_analog(&mut gpioa.crl);
 
     let pa6 = gpioa.pa6.into_alternate_push_pull(&mut gpioa.crl);
 
@@ -100,7 +104,7 @@ fn main() -> ! {
     let _delay = cp.SYST.delay(&rcc.clocks);
 
     let mut i2c_expander = Pcf8574::new(i2c, true, true, true);
-
+    let mut battery = Battery::new();
     let mut lcd: LcdDisplay<_, _> = LcdDisplay::new_pcf8574(&mut i2c_expander, delay2)
         .with_cursor(Cursor::Off)
         .with_lines(Lines::TwoLines)
@@ -108,15 +112,24 @@ fn main() -> ! {
     lcd.home();
     let mut ui = Ui::new(lcd);
     let mut state = State::new();
-
+    adc1.set_sample_time(SampleTime::T_239);
     let mut last = tim2.cnt().read().cnt().bits() as i16 / 4;
 
     rprintln!("sysclk: {:?}", rcc.clocks.sysclk());
+
+    for _ in 0..1000 {
+        battery.update(adc1.read(&mut battery_divider).unwrap_or_default());
+    }
+
 
     loop {
         let counter = tim2.cnt().read().cnt().bits() as i16;
         let now = counter / 4;
         let delta = last.wrapping_sub(now);
+
+        battery.update(adc1.read(&mut battery_divider).unwrap_or_default());
+
+        state.battery_mv = battery.millivolts_filtered() as u16;
 
         if delta != 0 {
             last = now;
@@ -140,14 +153,5 @@ fn main() -> ! {
         }
 
         ui.update(&state);
-
-        // lcd.set_position(15, 1);
-        // lcd.write(1);
-        // for i in 0..7 {
-        //     lcd.set_character(0, battery_rows(i));
-        //     lcd.set_position(15, 0);
-        //     delay.delay_ms(200_u16);
-        //     lcd.write(0);
-        // }
     }
 }

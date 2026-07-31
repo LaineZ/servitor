@@ -6,6 +6,7 @@ pub struct State {
     pub frequency: HertzU32,
     /// Duty cycle 0..100%
     pub duty_cycle: u8,
+    pub battery_mv: u16,
 }
 
 impl State {
@@ -14,7 +15,13 @@ impl State {
             backlight_on: true,
             frequency: Hz(4000),
             duty_cycle: 0,
+            battery_mv: 8400,
         }
+    }
+
+    pub fn battery_level(&self) -> u8 {
+        let mv = self.battery_mv.clamp(6000, 8400);
+        ((mv - 6000) * 7 / (8400 - 6000)) as u8
     }
 
     pub fn toggle_backlight(&mut self) {
