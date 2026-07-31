@@ -14,15 +14,18 @@ pub mod graphics;
 pub mod menu;
 pub mod state;
 
+use crate::battery::Battery;
 use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
+use fugit::HertzU32;
 use panic_rtt_target as _;
 use port_expander::dev::pcf8574::Pcf8574;
 use rtt_target::{rprintln, rtt_init_print};
 use stm32f1xx_hal::adc::SampleTime;
-use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc, timer::FTimerUs};
-use crate::battery::Battery;
+use stm32f1xx_hal::timer::{Channel, Tim3NoRemap};
+use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
+use crate::menu::Action;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 pub enum EncoderSpeed {
@@ -67,10 +70,11 @@ fn main() -> ! {
     let _encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
     let _encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
     let mut battery_divider = gpioa.pa5.into_analog(&mut gpioa.crl);
-
-    let pa6 = gpioa.pa6.into_alternate_push_pull(&mut gpioa.crl);
+    let pwm_output = gpioa.pa6.into_alternate_push_pull(&mut gpioa.crl);
 
     let tim2 = dp.TIM2;
+    let tim3 = dp.TIM3;
+    let tim1 = dp.TIM1;
 
     unsafe {
         tim2.ccmr1_input().modify(|_, w| {
@@ -82,7 +86,6 @@ fn main() -> ! {
     }
 
     tim2.smcr().modify(|_, w| w.sms().encoder_mode_3());
-
     tim2.cr1().modify(|_, w| w.cen().set_bit());
 
     let scl = gpiob.pb8;
@@ -100,28 +103,30 @@ fn main() -> ! {
         1000,
     );
 
-    let delay2 = FTimerUs::new(dp.TIM3, &mut rcc).delay();
-    let _delay = cp.SYST.delay(&rcc.clocks);
-
+    let delay = cp.SYST.delay(&rcc.clocks);
+    let mut delay2 = tim1.delay_us(&mut rcc);
     let mut i2c_expander = Pcf8574::new(i2c, true, true, true);
     let mut battery = Battery::new();
-    let mut lcd: LcdDisplay<_, _> = LcdDisplay::new_pcf8574(&mut i2c_expander, delay2)
+    let mut lcd: LcdDisplay<_, _> = LcdDisplay::new_pcf8574(&mut i2c_expander, delay)
         .with_cursor(Cursor::Off)
         .with_lines(Lines::TwoLines)
         .build();
     lcd.home();
-    let mut ui = Ui::new(lcd);
-    let mut state = State::new();
     adc1.set_sample_time(SampleTime::T_239);
     let mut last = tim2.cnt().read().cnt().bits() as i16 / 4;
+    let mut state = State::new();
 
-    rprintln!("sysclk: {:?}", rcc.clocks.sysclk());
-
+    let mut pwm = tim3.pwm_hz::<Tim3NoRemap, _, _>(
+        pwm_output,
+        &mut afio.mapr,
+        state.frequency,
+        &mut rcc,
+    );
     for _ in 0..1000 {
         battery.update(adc1.read(&mut battery_divider).unwrap_or_default());
     }
 
-
+    let mut ui = Ui::new();
     loop {
         let counter = tim2.cnt().read().cnt().bits() as i16;
         let now = counter / 4;
@@ -131,7 +136,11 @@ fn main() -> ! {
 
         state.battery_mv = battery.millivolts_filtered() as u16;
 
-        if delta != 0 {
+        let action = if encoder_button.click() {
+            // encoder button press
+            ui.press(&mut state, &mut lcd)
+        } else if delta != 0 {
+            // encoder rotation
             last = now;
             let speed = match delta.abs() {
                 1 => EncoderSpeed::Slow,
@@ -140,18 +149,39 @@ fn main() -> ! {
                 5 => EncoderSpeed::VeryFast,
                 _ => EncoderSpeed::BlazinglyFast,
             };
+            ui.update_cursor(delta.clamp(-1, 1), speed, &mut state, &mut lcd)
+        } else {
+            Action::None
+        };
 
-            ui.update_cursor(delta.clamp(-1, 1), speed, &mut state);
-        }
 
-        if encoder_button.click() {
-            ui.press(&mut state);
-        }
+        match action {
+            Action::ToggleBacklight => {
+                if state.backlight_on {
+                    lcd.backlight_on();
+                } else {
+                    lcd.backlight_off();
+                }
+            },
+            Action::SetFrequency(hertz) => {
+                pwm.set_period(hertz);
+            }
+
+            Action::SetDutyCycle(percent) => {
+                let max = pwm.get_max_duty() as u32;
+                let duty = (u32::from(max) * u32::from(percent) / 100) as u16;
+                pwm.set_duty(Channel::C1, duty);
+                pwm.enable(Channel::C1);
+            }
+            _ => {}
+        };
+
+
 
         if back_btn.is_low() {
-            ui.back();
+            ui.back(&mut lcd);
         }
 
-        ui.update(&state);
+        ui.update(&state, &mut lcd);
     }
 }

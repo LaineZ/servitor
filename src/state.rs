@@ -13,7 +13,7 @@ impl State {
     pub fn new() -> Self {
         Self {
             backlight_on: true,
-            frequency: Hz(4000),
+            frequency: Hz(50),
             duty_cycle: 0,
             battery_mv: 8400,
         }

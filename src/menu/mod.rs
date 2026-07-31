@@ -2,16 +2,15 @@ pub mod main;
 pub mod pwm_generator;
 pub mod settings;
 
-use ag_lcd::LcdDisplay;
-use embedded_hal::{delay::DelayNs, digital::OutputPin};
-use fugit::HertzU32;
-use rtt_target::rprintln;
-
 use crate::{
     EncoderSpeed, graphics,
     menu::{main::Main, pwm_generator::PwmGenerator},
     state::State,
 };
+use ag_lcd::LcdDisplay;
+use core::marker::PhantomData;
+use embedded_hal::{delay::DelayNs, digital::OutputPin};
+use fugit::HertzU32;
 
 pub type LcdString = heapless::String<14>;
 
@@ -91,16 +90,13 @@ where
     }
 }
 
-pub struct Ui<T, D>
-where
-    T: OutputPin + Sized,
-    D: DelayNs + Sized,
-{
+pub struct Ui<T, D> {
     current_menu: Screen,
     focused: bool,
     cursor: u8,
     scroll: u8,
-    lcd: LcdDisplay<T, D>,
+    _timer: PhantomData<T>,
+    _display: PhantomData<D>,
 }
 
 impl<T, D> Ui<T, D>
@@ -108,17 +104,18 @@ where
     T: OutputPin + Sized,
     D: DelayNs + Sized,
 {
-    pub fn new(lcd: LcdDisplay<T, D>) -> Self {
+    pub fn new() -> Self {
         Self {
-            lcd,
             focused: false,
             cursor: 0,
             scroll: 0,
-            current_menu: Screen::Main(main::Main::new()),
+            current_menu: Screen::Main(Main::new()),
+            _timer: PhantomData::default(),
+            _display: PhantomData::default(),
         }
     }
 
-    fn draw_scroll_icon(&mut self) {
+    fn draw_scroll_icon(&mut self, lcd: &mut LcdDisplay<T, D>) {
         let len = self.current_menu.get_mut::<T, D>().len();
         if len <= 2 {
             return;
@@ -129,29 +126,29 @@ where
 
         match (can_up, can_down) {
             (false, true) => {
-                self.lcd.set_character(1, crate::graphics::ARROW_DOWN);
+                lcd.set_character(1, crate::graphics::ARROW_DOWN);
             }
             (true, false) => {
-                self.lcd.set_character(1, crate::graphics::ARROW_UP);
+                lcd.set_character(1, crate::graphics::ARROW_UP);
             }
             (true, true) => {
-                self.lcd.set_character(1, crate::graphics::ARROW_UP_DOWN);
+                lcd.set_character(1, crate::graphics::ARROW_UP_DOWN);
             }
             _ => {}
         }
 
-        self.lcd.set_position(15, 1);
-        self.lcd.write(1);
+        lcd.set_position(15, 1);
+        lcd.write(1);
     }
 
-    pub fn switch_screen(&mut self, screen: Screen) {
-        self.lcd.clear();
+    pub fn switch_screen(&mut self, screen: Screen, lcd: &mut LcdDisplay<T, D>) {
+        lcd.clear();
         self.current_menu = screen;
         self.cursor = 0;
         self.scroll = 0;
     }
 
-    fn move_cursor(&mut self, delta: i16) {
+    fn move_cursor(&mut self, delta: i16, lcd: &mut LcdDisplay<T, D>) {
         let len = self.current_menu.get_mut::<T, D>().len() as i16;
         let mut index = self.scroll as i16 + self.cursor as i16;
         index += delta;
@@ -159,11 +156,11 @@ where
         index = index.clamp(0, len - 1);
 
         if index < self.scroll as i16 {
-            self.lcd.clear();
+            lcd.clear();
             self.scroll = index as u8;
             self.cursor = 0;
         } else if index >= self.scroll as i16 + 2 {
-            self.lcd.clear();
+            lcd.clear();
             self.scroll = (index - 1) as u8;
             self.cursor = 1;
         } else {
@@ -171,12 +168,20 @@ where
         }
     }
 
-    pub fn update_cursor(&mut self, delta: i16, speed: EncoderSpeed, state: &mut State) {
+    pub fn update_cursor(
+        &mut self,
+        delta: i16,
+        speed: EncoderSpeed,
+        state: &mut State,
+        lcd: &mut LcdDisplay<T, D>,
+    ) -> Action {
         if !self.focused {
-            self.move_cursor(delta);
+            self.move_cursor(delta, lcd);
         } else {
             let menu = self.current_menu.get_mut::<T, D>();
-            match menu.encoder_edit(delta, speed, state) {
+            let govno = menu.encoder_edit(delta, speed, state);
+
+            match govno {
                 Action::SetFrequency(freq) => {
                     state.frequency = freq;
                 }
@@ -187,16 +192,21 @@ where
 
                 _ => {}
             }
+
+            return govno
         }
+
+        Action::None
     }
 
-    pub fn press(&mut self, state: &mut State) {
+    pub fn press(&mut self, state: &mut State, lcd: &mut LcdDisplay<T, D>) -> Action {
         if !self.focused {
             let menu = self.current_menu.get_mut::<T, D>();
             let action = menu.button(self.cursor + self.scroll, state);
             match action {
                 Action::Open(screen) => {
-                    self.switch_screen(screen);
+                    self.switch_screen(screen, lcd);
+                    return Action::None;
                 }
                 Action::ToggleBacklight => {
                     state.toggle_backlight();
@@ -206,28 +216,22 @@ where
                 }
                 _ => {}
             }
+            return action;
         } else {
             self.focused = false;
         }
-        self.sync(state);
+
+        Action::None
     }
 
-    fn sync(&mut self, state: &State) {
-        if state.backlight_on {
-            self.lcd.backlight_on();
-        } else {
-            self.lcd.backlight_off();
-        }
-    }
-
-    pub fn back(&mut self) {
+    pub fn back(&mut self, lcd: &mut LcdDisplay<T, D>) {
         if !self.current_menu.is_main() {
-            self.switch_screen(Screen::Main(Main::new()));
+            self.switch_screen(Screen::Main(Main::new()), lcd);
             self.focused = false;
         }
     }
 
-    pub fn update(&mut self, state: &State) {
+    pub fn update(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {
         let menu = self.current_menu.get_mut::<T, D>();
         menu.update(state);
         let len = menu.len();
@@ -237,7 +241,7 @@ where
             buf.clear();
             let index = self.scroll + row;
             if index >= len {
-                self.lcd.print("              ");
+                lcd.print("              ");
                 continue;
             }
 
@@ -253,14 +257,14 @@ where
                 SelectionType::None
             };
 
-            print_line(&mut self.lcd, row, selection_type, &buf);
+            print_line(lcd, row, selection_type, &buf);
         }
-        self.draw_scroll_icon();
+        self.draw_scroll_icon(lcd);
 
-        self.lcd.set_position(15, 1);
-        self.lcd.write(1);
-        self.lcd.set_character(0, graphics::battery_rows(state.battery_level()));
-        self.lcd.set_position(15, 0);
-        self.lcd.write(0);
+        lcd.set_position(15, 1);
+        lcd.write(1);
+        lcd.set_character(0, graphics::battery_rows(state.battery_level()));
+        lcd.set_position(15, 0);
+        lcd.write(0);
     }
 }
