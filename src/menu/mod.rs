@@ -1,7 +1,9 @@
 pub mod main;
 pub mod pwm_generator;
 pub mod settings;
+mod info;
 
+use core::cmp::PartialEq;
 use crate::{
     EncoderSpeed, graphics,
     menu::{main::Main, pwm_generator::PwmGenerator},
@@ -12,13 +14,15 @@ use core::marker::PhantomData;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
 
-pub type LcdString = heapless::String<14>;
+pub type LcdString = heapless::String<15>;
 
 pub enum Screen {
-    Main(main::Main),
+    Main(Main),
     Settings(settings::Settings),
-    PwmGenerator(pwm_generator::PwmGenerator),
+    PwmGenerator(PwmGenerator),
+    Info(info::Info),
 }
+
 
 pub enum Action {
     None,
@@ -29,7 +33,15 @@ pub enum Action {
     Open(Screen),
 }
 
+#[derive(Copy, Clone, PartialEq)]
+pub enum Button {
+    Encoder,
+    Function
+}
+
+#[derive(Copy, Clone, PartialEq)]
 pub enum SelectionType {
+    NotInteractive,
     None,
     Selected,
     Focused,
@@ -41,6 +53,7 @@ impl Screen {
             Screen::Main(x) => x,
             Screen::Settings(x) => x,
             Screen::PwmGenerator(x) => x,
+            Screen::Info(x) => x,
         }
     }
 
@@ -49,6 +62,7 @@ impl Screen {
             Screen::Main(x) => x,
             Screen::Settings(x) => x,
             Screen::PwmGenerator(x) => x,
+            Screen::Info(x) => x,
         }
     }
 
@@ -63,10 +77,13 @@ impl Screen {
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
     fn len(&self) -> u8;
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
+    fn interactive(&self) -> bool {
+        true
+    }
     fn encoder_edit(&mut self, _delta: i16, _speed: EncoderSpeed, _state: &State) -> Action {
         Action::None
     }
-    fn button(&mut self, pos: u8, state: &State) -> Action;
+    fn button(&mut self, pos: u8, state: &State, button: Button) -> Action;
     fn update(&mut self, _state: &State) {}
 }
 
@@ -77,12 +94,18 @@ where
 {
     lcd.set_position(0, row);
     lcd.print(match selection {
+        SelectionType::NotInteractive => "",
         SelectionType::None => " ",
         SelectionType::Selected => ">",
         SelectionType::Focused => "*",
     });
 
-    lcd.set_position(1, row);
+    if selection == SelectionType::NotInteractive {
+        lcd.set_position(0, row);
+    } else {
+        lcd.set_position(1, row);
+    }
+
     lcd.print(text);
 
     for _ in text.len()..14 {
@@ -199,10 +222,10 @@ where
         Action::None
     }
 
-    pub fn press(&mut self, state: &mut State, lcd: &mut LcdDisplay<T, D>) -> Action {
+    pub fn press(&mut self, state: &mut State, button: Button, lcd: &mut LcdDisplay<T, D>) -> Action {
         if !self.focused {
             let menu = self.current_menu.get_mut::<T, D>();
-            let action = menu.button(self.cursor + self.scroll, state);
+            let action = menu.button(self.cursor + self.scroll, state, button);
             match action {
                 Action::Open(screen) => {
                     self.switch_screen(screen, lcd);
@@ -241,28 +264,29 @@ where
             buf.clear();
             let index = self.scroll + row;
             if index >= len {
-                lcd.print("              ");
+                lcd.print("               ");
                 continue;
             }
 
             menu.entry(index, &state, &mut buf);
 
-            let selection_type = if row == self.cursor {
-                if self.focused {
-                    SelectionType::Focused
+            if menu.interactive() {
+                let selection_type = if row == self.cursor {
+                    if self.focused {
+                        SelectionType::Focused
+                    } else {
+                        SelectionType::Selected
+                    }
                 } else {
-                    SelectionType::Selected
-                }
-            } else {
-                SelectionType::None
-            };
+                    SelectionType::None
+                };
 
-            print_line(lcd, row, selection_type, &buf);
+                print_line(lcd, row, selection_type, &buf);
+            } else {
+                print_line(lcd, row, SelectionType::NotInteractive, &buf);
+            }
         }
         self.draw_scroll_icon(lcd);
-
-        lcd.set_position(15, 1);
-        lcd.write(1);
         lcd.set_character(0, graphics::battery_rows(state.battery_level()));
         lcd.set_position(15, 0);
         lcd.write(0);

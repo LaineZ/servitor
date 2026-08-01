@@ -11,6 +11,7 @@ use crate::{
     menu::{Action, LcdString, Menu},
     state::State,
 };
+use crate::menu::Button;
 
 fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     let freq_hz = frequency.to_Hz();
@@ -31,14 +32,14 @@ fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
 }
 
 fn frequency_step(freq: u32, speed: EncoderSpeed) -> u32 {
-    let digits = (((freq as f32).log10()).floor() + 1.0) as u8;
+    let digits = ((freq as f32).log10().floor() + 1.0) as u8;
 
     rprintln!("{}", digits);
 
     let base = match digits {
+        4_u8..=5_u8 => 100,
+        6_u8 => 1000,
         _ => 1,
-        4..5 => 100,
-        6 => 1000,
     };
 
     let mult = match speed {
@@ -111,12 +112,16 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
         }
     }
 
-    fn button(&mut self, pos: u8, _state: &State) -> Action {
-        unsafe {
-            self.editing = core::mem::transmute::<u8, Editing>(pos);
-        }
-        match pos {
-            _ => Action::EnterEdit,
-        }
+    fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
+        if button == Button::Encoder {
+            unsafe {
+                self.editing = core::mem::transmute::<u8, Editing>(pos);
+            }
+            return match pos {
+                _ => Action::EnterEdit,
+            }
+        };
+
+        Action::None
     }
 }

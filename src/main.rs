@@ -65,7 +65,7 @@ fn main() -> ! {
 
     let mut encoder_button = Button::new(gpioa.pa2.into_pull_up_input(&mut gpioa.crl));
     let back_btn = gpioa.pa3.into_pull_up_input(&mut gpioa.crl);
-    let _button2 = gpioa.pa4.into_pull_up_input(&mut gpioa.crl);
+    let mut fn_btn = Button::new(gpioa.pa4.into_pull_up_input(&mut gpioa.crl));
 
     let _encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
     let _encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
@@ -137,9 +137,11 @@ fn main() -> ! {
         state.battery_mv = battery.millivolts_filtered() as u16;
 
         let action = if encoder_button.click() {
-            // encoder button press
-            ui.press(&mut state, &mut lcd)
-        } else if delta != 0 {
+            ui.press(&mut state, menu::Button::Encoder, &mut lcd)
+        } else if fn_btn.click() {
+            ui.press(&mut state, menu::Button::Function, &mut lcd)
+        }
+        else if delta != 0 {
             // encoder rotation
             last = now;
             let speed = match delta.abs() {

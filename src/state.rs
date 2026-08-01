@@ -24,6 +24,13 @@ impl State {
         ((mv - 6000) * 7 / (8400 - 6000)) as u8
     }
 
+    pub fn battery_percentage(&self) -> u8 {
+        let mv = self.battery_mv.clamp(6000, 8400) as u32;
+
+        (((mv - 6000) * 100) / (8400 - 6000)) as u8
+    }
+
+
     pub fn toggle_backlight(&mut self) {
         self.backlight_on = !self.backlight_on;
     }

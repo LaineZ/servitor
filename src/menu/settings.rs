@@ -6,6 +6,7 @@ use crate::{
     menu::{Action, LcdString, Menu},
     state::State,
 };
+use crate::menu::Button;
 
 pub struct Settings;
 
@@ -16,15 +17,8 @@ impl Settings {
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
-    fn button(&mut self, pos: u8, _state: &State) -> Action {
-        match pos {
-            0 => Action::ToggleBacklight,
-            _ => Action::None,
-        }
-    }
-
     fn len(&self) -> u8 {
-        2
+        1
     }
 
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString) {
@@ -37,13 +31,18 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
                 }
             }
 
-            1 => {
-                let whole = state.battery_mv / 1000;
-                let frac = (state.battery_mv % 1000) / 10;
-                write!(buf, "VBat: {}.{:02}V", whole, frac).unwrap()
-            }
-
             _ => {}
         }
+    }
+
+    fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
+        if button == Button::Encoder {
+            return match pos {
+                0 => Action::ToggleBacklight,
+                _ => Action::None,
+            }
+        }
+
+        Action::None
     }
 }
