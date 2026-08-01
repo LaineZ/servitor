@@ -20,11 +20,16 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Info {
             0 => {
                 let whole = state.battery_mv / 1000;
                 let frac = (state.battery_mv % 1000) / 10;
-                write!(buf, "Bat: {}.{:02}V {}%", whole, frac, state.battery_percentage()).unwrap()
+                write!(
+                    buf,
+                    "Bat: {}.{:02}V {}%",
+                    whole,
+                    frac,
+                    state.battery_percentage()
+                )
+                .unwrap()
             }
-            1 => {
-                write!(buf, "Servitor v 1.0").unwrap()
-            },
+            1 => write!(buf, "Servitor v 1.0").unwrap(),
 
             _ => {}
         };

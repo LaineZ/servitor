@@ -1,14 +1,14 @@
 use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
-use rtt_target::rprintln;
 
+
+use crate::menu::Button;
+use crate::menu::info::Info;
 use crate::{
     menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
     state::State,
 };
-use crate::menu::Button;
-use crate::menu::info::Info;
 
 pub struct Main {}
 
@@ -38,12 +38,10 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
             return match pos {
                 0 => Action::Open(Screen::PwmGenerator(PwmGenerator::new())),
                 3 => Action::Open(Screen::Settings(Settings::new())),
-                _ => {
-                    Action::None
-                }
-            }
+                _ => Action::None,
+            };
         } else {
-            return Action::Open(Screen::Info(Info))
+            return Action::Open(Screen::Info(Info));
         }
 
         Action::None

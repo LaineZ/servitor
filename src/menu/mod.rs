@@ -1,15 +1,15 @@
+mod info;
 pub mod main;
 pub mod pwm_generator;
 pub mod settings;
-mod info;
 
-use core::cmp::PartialEq;
 use crate::{
     EncoderSpeed, graphics,
     menu::{main::Main, pwm_generator::PwmGenerator},
     state::State,
 };
 use ag_lcd::LcdDisplay;
+use core::cmp::PartialEq;
 use core::marker::PhantomData;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
@@ -23,20 +23,19 @@ pub enum Screen {
     Info(info::Info),
 }
 
-
 pub enum Action {
     None,
     ToggleBacklight,
-    EnterEdit,
+    ToggleEdit,
     SetFrequency(HertzU32),
     SetDutyCycle(u8),
     Open(Screen),
 }
 
-#[derive(Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq, Debug)]
 pub enum Button {
     Encoder,
-    Function
+    Function,
 }
 
 #[derive(Copy, Clone, PartialEq)]
@@ -84,7 +83,7 @@ pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
         Action::None
     }
     fn button(&mut self, pos: u8, state: &State, button: Button) -> Action;
-    fn update(&mut self, _state: &State) {}
+    fn update(&mut self, _state: &State, focused: bool) {}
 }
 
 fn print_line<T, D>(lcd: &mut LcdDisplay<T, D>, row: u8, selection: SelectionType, text: &str)
@@ -216,35 +215,36 @@ where
                 _ => {}
             }
 
-            return govno
+            return govno;
         }
 
         Action::None
     }
 
-    pub fn press(&mut self, state: &mut State, button: Button, lcd: &mut LcdDisplay<T, D>) -> Action {
-        if !self.focused {
-            let menu = self.current_menu.get_mut::<T, D>();
-            let action = menu.button(self.cursor + self.scroll, state, button);
-            match action {
-                Action::Open(screen) => {
-                    self.switch_screen(screen, lcd);
-                    return Action::None;
-                }
-                Action::ToggleBacklight => {
-                    state.toggle_backlight();
-                }
-                Action::EnterEdit => {
-                    self.focused = true;
-                }
-                _ => {}
+    pub fn press(
+        &mut self,
+        state: &mut State,
+        button: Button,
+        lcd: &mut LcdDisplay<T, D>,
+    ) -> Action {
+        let menu = self.current_menu.get_mut::<T, D>();
+        let action = menu.button(self.cursor + self.scroll, state, button);
+        match action {
+            Action::Open(screen) => {
+                self.switch_screen(screen, lcd);
+                return Action::None;
             }
-            return action;
-        } else {
-            self.focused = false;
+            Action::ToggleBacklight => {
+                state.toggle_backlight();
+            }
+            Action::ToggleEdit => {
+                self.focused = !self.focused;
+                return Action::ToggleEdit;
+            }
+            _ => {}
         }
 
-        Action::None
+        action
     }
 
     pub fn back(&mut self, lcd: &mut LcdDisplay<T, D>) {
@@ -256,7 +256,6 @@ where
 
     pub fn update(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {
         let menu = self.current_menu.get_mut::<T, D>();
-        menu.update(state);
         let len = menu.len();
         let mut buf = LcdString::new();
 
@@ -286,6 +285,7 @@ where
                 print_line(lcd, row, SelectionType::NotInteractive, &buf);
             }
         }
+        menu.update(state, self.focused);
         self.draw_scroll_icon(lcd);
         lcd.set_character(0, graphics::battery_rows(state.battery_level()));
         lcd.set_position(15, 0);

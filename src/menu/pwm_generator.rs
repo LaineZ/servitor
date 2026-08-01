@@ -2,25 +2,22 @@ use core::fmt::Write;
 #[allow(unused_imports)]
 use micromath::F32Ext;
 
-use embedded_hal::{delay::DelayNs, digital::OutputPin};
-use fugit::HertzU32;
-use rtt_target::rprintln;
-
+use crate::menu::Button;
 use crate::{
     EncoderSpeed,
     menu::{Action, LcdString, Menu},
     state::State,
 };
-use crate::menu::Button;
-
+use embedded_hal::{delay::DelayNs, digital::OutputPin};
+use fugit::HertzU32;
 fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     let freq_hz = frequency.to_Hz();
 
-    if freq_hz < 1_000 {
+    if freq_hz < 10_000 {
         write!(buf, "{}Hz", freq_hz).unwrap();
     } else if freq_hz < 1_000_000 {
-        let whole = freq_hz / 1_00;
-        let frac = freq_hz % 1_00;
+        let whole = freq_hz / 1_000;
+        let frac = (freq_hz % 1_000) / 10;
 
         write!(buf, "{}.{:02}kHz", whole, frac).unwrap();
     } else {
@@ -31,41 +28,47 @@ fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     }
 }
 
-fn frequency_step(freq: u32, speed: EncoderSpeed) -> u32 {
-    let digits = ((freq as f32).log10().floor() + 1.0) as u8;
-
-    rprintln!("{}", digits);
-
-    let base = match digits {
-        4_u8..=5_u8 => 100,
-        6_u8 => 1000,
-        _ => 1,
-    };
-
-    let mult = match speed {
-        EncoderSpeed::Slow => 1,
-        EncoderSpeed::Normal => 5,
-        EncoderSpeed::Fast => 50,
-        EncoderSpeed::VeryFast => 250,
-        EncoderSpeed::BlazinglyFast => 500,
-    };
-
-    base * mult
-}
-
+#[derive(PartialEq, Clone, Copy)]
 enum Editing {
-    Frequency = 0,
-    DutyCycle = 1,
+    None = 0,
+    Frequency = 1,
+    DutyCycle = 2,
 }
 
 pub struct PwmGenerator {
     editing: Editing,
+    fine: bool,
 }
 
 impl PwmGenerator {
     pub fn new() -> Self {
         Self {
             editing: Editing::Frequency,
+            fine: false,
+        }
+    }
+
+    fn frequency_step(&self, freq: u32, speed: EncoderSpeed) -> u32 {
+        if self.fine {
+            1
+        } else {
+            let digits = ((freq as f32).log10().floor() + 1.0) as u8;
+
+            let base = match digits {
+                4_u8..=5_u8 => 100,
+                6_u8 => 1000,
+                _ => 1,
+            };
+
+            let mult = match speed {
+                EncoderSpeed::Slow => 1,
+                EncoderSpeed::Normal => 10,
+                EncoderSpeed::Fast => 50,
+                EncoderSpeed::VeryFast => 100,
+                EncoderSpeed::BlazinglyFast => 200,
+            };
+
+            base * mult
         }
     }
 }
@@ -80,12 +83,19 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
             0 => {
                 write!(buf, "F ").unwrap_or_default();
                 format_freq(buf, state.frequency);
+                if self.fine && self.editing == Editing::Frequency {
+                    write!(buf, "(F)").unwrap_or_default();
+                }
             }
             1 => {
                 if state.duty_cycle > 0 {
                     write!(buf, "D {}%", state.duty_cycle).unwrap_or_default()
                 } else {
                     write!(buf, "D OFF").unwrap_or_default()
+                }
+
+                if self.fine  && self.editing == Editing::DutyCycle {
+                    write!(buf, "(F)").unwrap_or_default();
                 }
             }
             2 => write!(buf, "Presets").unwrap_or_default(),
@@ -96,32 +106,49 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
     fn encoder_edit(&mut self, delta: i16, speed: EncoderSpeed, state: &State) -> Action {
         match self.editing {
             Editing::Frequency => {
-                let step = frequency_step(state.frequency.to_Hz(), speed);
+                let step = self.frequency_step(state.frequency.to_Hz(), speed);
 
                 let new_freq = state
                     .frequency
                     .to_Hz()
                     .saturating_add_signed(delta as i32 * step as i32)
-                    .clamp(10, 1_000_000);
+                    .clamp(1, 1_000_000);
 
                 Action::SetFrequency(HertzU32::from_raw(new_freq))
             }
             Editing::DutyCycle => {
-                Action::SetDutyCycle((state.duty_cycle as i16 + delta).clamp(0, 100) as u8)
+                let step = match speed {
+                    EncoderSpeed::Fast => 5,
+                    EncoderSpeed::VeryFast => 10,
+                    EncoderSpeed::BlazinglyFast => 15,
+                    _ => 1,
+                };
+
+                Action::SetDutyCycle((state.duty_cycle as i16 + (delta * step)).clamp(0, 100) as u8)
             }
+
+            _ => unreachable!(),
         }
     }
 
     fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
         if button == Button::Encoder {
             unsafe {
-                self.editing = core::mem::transmute::<u8, Editing>(pos);
+                self.editing = core::mem::transmute::<u8, Editing>(pos + 1);
             }
-            return match pos {
-                _ => Action::EnterEdit,
-            }
-        };
+            return Action::ToggleEdit;
+        }
+
+        if button == Button::Function && self.editing != Editing::None {
+            self.fine = !self.fine;
+        }
 
         Action::None
+    }
+
+    fn update(&mut self, _state: &State, focused: bool) {
+        if !focused {
+            self.editing = Editing::None;
+        }
     }
 }

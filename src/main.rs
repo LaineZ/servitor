@@ -14,18 +14,20 @@ pub mod graphics;
 pub mod menu;
 pub mod state;
 
+use core::panic::PanicInfo;
 use crate::battery::Battery;
+use crate::menu::Action;
 use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
-use fugit::HertzU32;
 use panic_rtt_target as _;
+//use panic_halt as _;
 use port_expander::dev::pcf8574::Pcf8574;
-use rtt_target::{rprintln, rtt_init_print};
+use rtt_target::rtt_init_print;
 use stm32f1xx_hal::adc::SampleTime;
 use stm32f1xx_hal::timer::{Channel, Tim3NoRemap};
 use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
-use crate::menu::Action;
+
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 pub enum EncoderSpeed {
@@ -116,12 +118,8 @@ fn main() -> ! {
     let mut last = tim2.cnt().read().cnt().bits() as i16 / 4;
     let mut state = State::new();
 
-    let mut pwm = tim3.pwm_hz::<Tim3NoRemap, _, _>(
-        pwm_output,
-        &mut afio.mapr,
-        state.frequency,
-        &mut rcc,
-    );
+    let mut pwm =
+        tim3.pwm_hz::<Tim3NoRemap, _, _>(pwm_output, &mut afio.mapr, state.frequency, &mut rcc);
     for _ in 0..1000 {
         battery.update(adc1.read(&mut battery_divider).unwrap_or_default());
     }
@@ -140,8 +138,7 @@ fn main() -> ! {
             ui.press(&mut state, menu::Button::Encoder, &mut lcd)
         } else if fn_btn.click() {
             ui.press(&mut state, menu::Button::Function, &mut lcd)
-        }
-        else if delta != 0 {
+        } else if delta != 0 {
             // encoder rotation
             last = now;
             let speed = match delta.abs() {
@@ -156,7 +153,6 @@ fn main() -> ! {
             Action::None
         };
 
-
         match action {
             Action::ToggleBacklight => {
                 if state.backlight_on {
@@ -164,7 +160,7 @@ fn main() -> ! {
                 } else {
                     lcd.backlight_off();
                 }
-            },
+            }
             Action::SetFrequency(hertz) => {
                 pwm.set_period(hertz);
             }
@@ -177,8 +173,6 @@ fn main() -> ! {
             }
             _ => {}
         };
-
-
 
         if back_btn.is_low() {
             ui.back(&mut lcd);

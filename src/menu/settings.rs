@@ -2,11 +2,11 @@ use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
+use crate::menu::Button;
 use crate::{
     menu::{Action, LcdString, Menu},
     state::State,
 };
-use crate::menu::Button;
 
 pub struct Settings;
 
@@ -40,7 +40,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
             return match pos {
                 0 => Action::ToggleBacklight,
                 _ => Action::None,
-            }
+            };
         }
 
         Action::None

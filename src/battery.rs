@@ -3,7 +3,7 @@ pub struct Battery {
     millivolts_filtered: i32,
 }
 
-const SMOOTHING: i32 = 64;
+const SMOOTHING: i32 = 128;
 
 impl Battery {
     pub fn new() -> Self {
