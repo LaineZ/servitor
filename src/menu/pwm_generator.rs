@@ -38,6 +38,7 @@ enum Editing {
 pub struct PwmGenerator {
     editing: Editing,
     fine: bool,
+    duty_percent: Option<u8>,
 }
 
 impl PwmGenerator {
@@ -45,6 +46,7 @@ impl PwmGenerator {
         Self {
             editing: Editing::Frequency,
             fine: false,
+            duty_percent: None,
         }
     }
 
@@ -74,6 +76,10 @@ impl PwmGenerator {
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
+    fn init(&mut self, state: &State) {
+        self.duty_percent = Some(state.duty_cycle_percent())
+    }
+
     fn len(&self) -> u8 {
         3
     }
@@ -82,19 +88,15 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
         match index {
             0 => {
                 write!(buf, "F ").unwrap_or_default();
-                format_freq(buf, state.frequency);
+                format_freq(buf, state.frequency());
                 if self.fine && self.editing == Editing::Frequency {
                     write!(buf, "(F)").unwrap_or_default();
                 }
             }
             1 => {
-                if state.duty_cycle > 0 {
-                    write!(buf, "D {}%", state.duty_cycle).unwrap_or_default()
-                } else {
-                    write!(buf, "D OFF").unwrap_or_default()
-                }
+                write!(buf, "D {}%", self.duty_percent.unwrap_or_default()).unwrap_or_default();
 
-                if self.fine  && self.editing == Editing::DutyCycle {
+                if self.fine && self.editing == Editing::DutyCycle {
                     write!(buf, "(F)").unwrap_or_default();
                 }
             }
@@ -106,15 +108,18 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
     fn encoder_edit(&mut self, delta: i16, speed: EncoderSpeed, state: &State) -> Action {
         match self.editing {
             Editing::Frequency => {
-                let step = self.frequency_step(state.frequency.to_Hz(), speed);
+                let step = self.frequency_step(state.frequency().to_Hz(), speed);
 
                 let new_freq = state
-                    .frequency
+                    .frequency()
                     .to_Hz()
                     .saturating_add_signed(delta as i32 * step as i32)
                     .clamp(1, 1_000_000);
 
-                Action::SetFrequency(HertzU32::from_raw(new_freq))
+                Action::SetFrequencyAndDutyCyclePercent(
+                    HertzU32::from_raw(new_freq),
+                    self.duty_percent.unwrap_or_default(),
+                )
             }
             Editing::DutyCycle => {
                 let step = match speed {
@@ -124,7 +129,12 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                     _ => 1,
                 };
 
-                Action::SetDutyCycle((state.duty_cycle as i16 + (delta * step)).clamp(0, 100) as u8)
+                self.duty_percent = Some(
+                    (self.duty_percent.unwrap_or_default() as i16 + delta * step).clamp(0, 100)
+                        as u8,
+                );
+
+                Action::SetDutyCyclePercent(self.duty_percent.unwrap_or_default())
             }
 
             _ => unreachable!(),
@@ -139,14 +149,18 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
             return Action::ToggleEdit;
         }
 
-        if button == Button::Function && self.editing != Editing::None {
-            self.fine = !self.fine;
+        if button == Button::Function {
+            if self.editing != Editing::None {
+                self.fine = !self.fine;
+            } else {
+                return Action::TogglePWM;
+            }
         }
 
         Action::None
     }
 
-    fn update(&mut self, _state: &State, focused: bool) {
+    fn update(&mut self, state: &State, focused: bool) {
         if !focused {
             self.editing = Editing::None;
         }

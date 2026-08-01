@@ -1,11 +1,11 @@
-use fugit::HertzU32;
+use fugit::{HertzU32, RateExtU32};
 use stm32f1xx_hal::time::Hz;
 
 pub struct State {
     pub backlight_on: bool,
-    pub frequency: HertzU32,
-    /// Duty cycle 0..100%
-    pub duty_cycle: u8,
+    frequency: HertzU32,
+    duty_cycle: u16,
+    pub max_duty_cycle: u16,
     pub battery_mv: u16,
 }
 
@@ -15,8 +15,40 @@ impl State {
             backlight_on: true,
             frequency: Hz(50),
             duty_cycle: 0,
+            max_duty_cycle: 0,
             battery_mv: 8400,
         }
+    }
+
+    pub fn duty_cycle(&self) -> u16 {
+        self.duty_cycle
+    }
+
+    pub fn duty_cycle_percent(&self) -> u8 {
+        if self.max_duty_cycle == 0 {
+            return 0;
+        }
+
+        (((u32::from(self.duty_cycle) * 100 + u32::from(self.max_duty_cycle) / 2)
+            / u32::from(self.max_duty_cycle)) as u8)
+            .clamp(0, 100)
+    }
+
+    pub fn frequency(&self) -> HertzU32 {
+        self.frequency
+    }
+
+    pub fn set_frequency(&mut self, frequency: HertzU32) {
+        self.frequency = frequency.clamp(1.Hz(), 1.MHz());
+    }
+
+    pub fn set_duty_cycle(&mut self, duty_cycle: u16) {
+        self.duty_cycle = duty_cycle.clamp(0, self.max_duty_cycle);
+    }
+
+    pub fn set_duty_cycle_percent(&mut self, percent: u8) {
+        self.duty_cycle =
+            (u32::from(self.max_duty_cycle) * u32::from(percent.clamp(0, 100)) / 100) as u16;
     }
 
     pub fn battery_level(&self) -> u8 {

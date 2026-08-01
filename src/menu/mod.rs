@@ -1,6 +1,7 @@
 mod info;
 pub mod main;
 pub mod pwm_generator;
+mod servo_tester;
 pub mod settings;
 
 use crate::{
@@ -27,8 +28,9 @@ pub enum Action {
     None,
     ToggleBacklight,
     ToggleEdit,
-    SetFrequency(HertzU32),
-    SetDutyCycle(u8),
+    TogglePWM,
+    SetFrequencyAndDutyCyclePercent(HertzU32, u8),
+    SetDutyCyclePercent(u8),
     Open(Screen),
 }
 
@@ -74,6 +76,7 @@ impl Screen {
 }
 
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
+    fn init(&mut self, _state: &State) {}
     fn len(&self) -> u8;
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
     fn interactive(&self) -> bool {
@@ -163,11 +166,12 @@ where
         lcd.write(1);
     }
 
-    pub fn switch_screen(&mut self, screen: Screen, lcd: &mut LcdDisplay<T, D>) {
+    pub fn switch_screen(&mut self, screen: Screen, state: &State, lcd: &mut LcdDisplay<T, D>) {
         lcd.clear();
         self.current_menu = screen;
         self.cursor = 0;
         self.scroll = 0;
+        self.current_menu.get_mut::<T, D>().init(state);
     }
 
     fn move_cursor(&mut self, delta: i16, lcd: &mut LcdDisplay<T, D>) {
@@ -204,12 +208,13 @@ where
             let govno = menu.encoder_edit(delta, speed, state);
 
             match govno {
-                Action::SetFrequency(freq) => {
-                    state.frequency = freq;
+                Action::SetFrequencyAndDutyCyclePercent(freq, percent) => {
+                    state.set_frequency(freq);
+                    state.set_duty_cycle_percent(percent);
                 }
 
-                Action::SetDutyCycle(value) => {
-                    state.duty_cycle = value;
+                Action::SetDutyCyclePercent(value) => {
+                    state.set_duty_cycle_percent(value);
                 }
 
                 _ => {}
@@ -231,7 +236,7 @@ where
         let action = menu.button(self.cursor + self.scroll, state, button);
         match action {
             Action::Open(screen) => {
-                self.switch_screen(screen, lcd);
+                self.switch_screen(screen, state, lcd);
                 return Action::None;
             }
             Action::ToggleBacklight => {
@@ -247,9 +252,9 @@ where
         action
     }
 
-    pub fn back(&mut self, lcd: &mut LcdDisplay<T, D>) {
+    pub fn back(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {
         if !self.current_menu.is_main() {
-            self.switch_screen(Screen::Main(Main::new()), lcd);
+            self.switch_screen(Screen::Main(Main::new()), state, lcd);
             self.focused = false;
         }
     }

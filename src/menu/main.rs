@@ -2,7 +2,6 @@ use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
-
 use crate::menu::Button;
 use crate::menu::info::Info;
 use crate::{

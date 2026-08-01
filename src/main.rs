@@ -14,20 +14,19 @@ pub mod graphics;
 pub mod menu;
 pub mod state;
 
-use core::panic::PanicInfo;
 use crate::battery::Battery;
 use crate::menu::Action;
 use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
+use core::panic::PanicInfo;
 use cortex_m_rt::entry;
 use panic_rtt_target as _;
 //use panic_halt as _;
 use port_expander::dev::pcf8574::Pcf8574;
-use rtt_target::rtt_init_print;
+use rtt_target::{rprintln, rtt_init_print};
 use stm32f1xx_hal::adc::SampleTime;
 use stm32f1xx_hal::timer::{Channel, Tim3NoRemap};
 use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
-
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 pub enum EncoderSpeed {
@@ -119,7 +118,7 @@ fn main() -> ! {
     let mut state = State::new();
 
     let mut pwm =
-        tim3.pwm_hz::<Tim3NoRemap, _, _>(pwm_output, &mut afio.mapr, state.frequency, &mut rcc);
+        tim3.pwm_hz::<Tim3NoRemap, _, _>(pwm_output, &mut afio.mapr, state.frequency(), &mut rcc);
     for _ in 0..1000 {
         battery.update(adc1.read(&mut battery_divider).unwrap_or_default());
     }
@@ -161,21 +160,24 @@ fn main() -> ! {
                     lcd.backlight_off();
                 }
             }
-            Action::SetFrequency(hertz) => {
-                pwm.set_period(hertz);
+
+            Action::SetDutyCyclePercent(value) => {
+                state.max_duty_cycle = pwm.get_max_duty();
+                state.set_duty_cycle_percent(value);
+                pwm.set_duty(Channel::C1, state.duty_cycle());
             }
 
-            Action::SetDutyCycle(percent) => {
-                let max = pwm.get_max_duty() as u32;
-                let duty = (u32::from(max) * u32::from(percent) / 100) as u16;
-                pwm.set_duty(Channel::C1, duty);
-                pwm.enable(Channel::C1);
+            Action::SetFrequencyAndDutyCyclePercent(hertz, percent) => {
+                state.max_duty_cycle = pwm.get_max_duty();
+                state.set_duty_cycle_percent(percent);
+                pwm.set_duty(Channel::C1, state.duty_cycle());
+                pwm.set_period(hertz);
             }
             _ => {}
         };
 
         if back_btn.is_low() {
-            ui.back(&mut lcd);
+            ui.back(&state, &mut lcd);
         }
 
         ui.update(&state, &mut lcd);
