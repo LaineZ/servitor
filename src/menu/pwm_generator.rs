@@ -96,6 +96,12 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
             1 => {
                 write!(buf, "D {}%", self.duty_percent.unwrap_or_default()).unwrap_or_default();
 
+                if state.pwm_enabled {
+                    write!(buf, " ON").unwrap_or_default();
+                } else {
+                    write!(buf, " OFF").unwrap_or_default()
+                }
+
                 if self.fine && self.editing == Editing::DutyCycle {
                     write!(buf, "(F)").unwrap_or_default();
                 }

@@ -34,15 +34,13 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
 
     fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
         if button == Button::Encoder {
-            return match pos {
+            match pos {
                 0 => Action::Open(Screen::PwmGenerator(PwmGenerator::new())),
                 3 => Action::Open(Screen::Settings(Settings::new())),
                 _ => Action::None,
-            };
+            }
         } else {
-            return Action::Open(Screen::Info(Info));
+            Action::Open(Screen::Info(Info))
         }
-
-        Action::None
     }
 }

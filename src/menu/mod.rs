@@ -31,6 +31,7 @@ pub enum Action {
     TogglePWM,
     SetFrequencyAndDutyCyclePercent(HertzU32, u8),
     SetDutyCyclePercent(u8),
+    SetDutyCycle(u16),
     Open(Screen),
 }
 
@@ -151,13 +152,13 @@ where
 
         match (can_up, can_down) {
             (false, true) => {
-                lcd.set_character(1, crate::graphics::ARROW_DOWN);
+                lcd.set_character(1, graphics::ARROW_DOWN);
             }
             (true, false) => {
-                lcd.set_character(1, crate::graphics::ARROW_UP);
+                lcd.set_character(1, graphics::ARROW_UP);
             }
             (true, true) => {
-                lcd.set_character(1, crate::graphics::ARROW_UP_DOWN);
+                lcd.set_character(1, graphics::ARROW_UP_DOWN);
             }
             _ => {}
         }
@@ -240,7 +241,10 @@ where
                 return Action::None;
             }
             Action::ToggleBacklight => {
-                state.toggle_backlight();
+                state.backlight_on = !state.backlight_on;
+            }
+            Action::TogglePWM => {
+                state.pwm_enabled = !state.pwm_enabled;
             }
             Action::ToggleEdit => {
                 self.focused = !self.focused;

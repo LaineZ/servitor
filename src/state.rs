@@ -7,6 +7,7 @@ pub struct State {
     duty_cycle: u16,
     pub max_duty_cycle: u16,
     pub battery_mv: u16,
+    pub pwm_enabled: bool,
 }
 
 impl State {
@@ -15,6 +16,7 @@ impl State {
             backlight_on: true,
             frequency: Hz(50),
             duty_cycle: 0,
+            pwm_enabled: false,
             max_duty_cycle: 0,
             battery_mv: 8400,
         }
@@ -60,9 +62,5 @@ impl State {
         let mv = self.battery_mv.clamp(6000, 8400) as u32;
 
         (((mv - 6000) * 100) / (8400 - 6000)) as u8
-    }
-
-    pub fn toggle_backlight(&mut self) {
-        self.backlight_on = !self.backlight_on;
     }
 }

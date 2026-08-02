@@ -173,6 +173,18 @@ fn main() -> ! {
                 pwm.set_duty(Channel::C1, state.duty_cycle());
                 pwm.set_period(hertz);
             }
+
+            Action::TogglePWM => {
+                if state.pwm_enabled {
+                    pwm.enable(Channel::C1);
+                } else {
+                    pwm.disable(Channel::C1);
+                }
+            }
+
+            Action::SetDutyCycle(value) => {
+                state.set_duty_cycle(value);
+            }
             _ => {}
         };
 
