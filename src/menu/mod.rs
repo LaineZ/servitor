@@ -4,6 +4,7 @@ pub mod pwm_generator;
 mod servo_tester;
 pub mod settings;
 
+use crate::menu::servo_tester::ServoTester;
 use crate::{
     EncoderSpeed, graphics,
     menu::{main::Main, pwm_generator::PwmGenerator},
@@ -14,7 +15,6 @@ use core::cmp::PartialEq;
 use core::marker::PhantomData;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
-use crate::menu::servo_tester::ServoTester;
 
 pub type LcdString = heapless::String<15>;
 pub type MessageBus = heapless::Deque<Action, 16>;
@@ -63,12 +63,6 @@ macro_rules! screens {
                 }
             }
 
-            fn get<T: OutputPin, D: DelayNs>(&self) -> &dyn Menu<T, D> {
-                match self {
-                    $(Screen::$name(x) => x,)*
-                }
-            }
-
             fn is_main(&self) -> bool {
                 matches!(self, Screen::Main(_))
             }
@@ -84,8 +78,9 @@ screens! {
     Info(info::Info),
 }
 
+#[allow(clippy::len_without_is_empty)]
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
-    fn init(&mut self, _state: &State, message_bus: &mut MessageBus) {}
+    fn init(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
     fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
     fn len(&self) -> u8;
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
@@ -97,11 +92,12 @@ pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
         _delta: i16,
         _speed: EncoderSpeed,
         _state: &State,
-        message_bus: &mut MessageBus,
+        _message_bus: &mut MessageBus,
     ) {
     }
-    fn button(&mut self, pos: u8, state: &State, button: Button, message_bus: &mut MessageBus) {}
-    fn update(&mut self, _state: &State, focused: bool) {}
+    fn button(&mut self, _pos: u8, _state: &State, _button: Button, _message_bus: &mut MessageBus) {
+    }
+    fn update(&mut self, _state: &State, _focused: bool) {}
 }
 
 fn print_line<T, D>(lcd: &mut LcdDisplay<T, D>, row: u8, selection: SelectionType, text: &str)
@@ -152,8 +148,8 @@ where
             scroll: 0,
             messages: MessageBus::new(),
             current_menu: Screen::Main(Main::new()),
-            _timer: PhantomData::default(),
-            _display: PhantomData::default(),
+            _timer: PhantomData,
+            _display: PhantomData,
         }
     }
 
@@ -188,7 +184,9 @@ where
         self.current_menu = screen;
         self.cursor = 0;
         self.scroll = 0;
-        self.current_menu.get_mut::<T, D>().init(state, &mut self.messages);
+        self.current_menu
+            .get_mut::<T, D>()
+            .init(state, &mut self.messages);
     }
 
     fn move_cursor(&mut self, delta: i16, lcd: &mut LcdDisplay<T, D>) {
@@ -226,7 +224,7 @@ where
         }
     }
 
-    pub fn press(&mut self, state: &mut State, button: Button, lcd: &mut LcdDisplay<T, D>) {
+    pub fn press(&mut self, state: &mut State, button: Button, _lcd: &mut LcdDisplay<T, D>) {
         let menu = self.current_menu.get_mut::<T, D>();
         menu.button(self.cursor + self.scroll, state, button, &mut self.messages);
     }
@@ -256,7 +254,7 @@ where
                 continue;
             }
 
-            menu.entry(index, &state, &mut buf);
+            menu.entry(index, state, &mut buf);
 
             if menu.interactive() {
                 let selection_type = if row == self.cursor {
@@ -278,5 +276,15 @@ where
         lcd.set_character(0, graphics::battery_rows(state.battery_level()));
         lcd.set_position(15, 0);
         lcd.write(0);
+    }
+}
+
+impl<T, D> Default for Ui<T, D>
+where
+    T: OutputPin + Sized,
+    D: DelayNs + Sized,
+{
+    fn default() -> Self {
+        Self::new()
     }
 }

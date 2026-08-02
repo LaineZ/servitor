@@ -33,12 +33,10 @@ impl<P: InputPin> Button<P> {
         self.current = self.current.wrapping_add(1);
         let state = self.pin.is_low().unwrap_or_default();
         //hprintln!("{} {}", self.current, self.last_change);
-        if state != self.old_state {
-            if self.current - self.last_change > DEBOUNCE_DELAY {
-                self.old_state = state;
-                self.last_change = self.current;
-                return state;
-            }
+        if state != self.old_state && self.current - self.last_change > DEBOUNCE_DELAY {
+            self.old_state = state;
+            self.last_change = self.current;
+            return state;
         }
 
         false

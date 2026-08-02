@@ -10,7 +10,6 @@ use crate::{
 };
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
-use rtt_target::rprintln;
 
 fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     let freq_hz = frequency.to_Hz();
@@ -78,14 +77,18 @@ impl PwmGenerator {
     }
 }
 
+impl Default for PwmGenerator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
     fn init(&mut self, state: &State, _message_bus: &mut MessageBus) {
         self.duty_percent = Some(state.duty_cycle_percent())
     }
 
-    fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {
-        
-    }
+    fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
 
     fn len(&self) -> u8 {
         3
@@ -164,7 +167,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
 
             _ => {
                 unreachable!()
-            },
+            }
         }
     }
 
@@ -185,7 +188,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
         }
     }
 
-    fn update(&mut self, state: &State, focused: bool) {
+    fn update(&mut self, _state: &State, focused: bool) {
         if !focused {
             self.editing = Editing::None;
         }

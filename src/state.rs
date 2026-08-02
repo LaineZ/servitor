@@ -54,7 +54,8 @@ impl State {
     }
 
     pub fn pulse_time_us(&self) -> u32 {
-        (self.duty_cycle as u64 * 1_000_000 / (self.frequency.to_Hz() as u64 * self.max_duty_cycle as u64)) as u32
+        (self.duty_cycle as u64 * 1_000_000
+            / (self.frequency.to_Hz() as u64 * self.max_duty_cycle as u64)) as u32
     }
 
     pub fn battery_level(&self) -> u8 {
@@ -66,5 +67,11 @@ impl State {
         let mv = self.battery_mv.clamp(6000, 8400) as u32;
 
         (((mv - 6000) * 100) / (8400 - 6000)) as u8
+    }
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self::new()
     }
 }

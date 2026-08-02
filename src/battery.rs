@@ -18,10 +18,6 @@ impl Battery {
         self.millivolts_filtered += (self.millivolts as i32 - self.millivolts_filtered) / SMOOTHING;
     }
 
-    pub fn millivolts(&self) -> u16 {
-        self.millivolts
-    }
-
     pub fn millivolts_filtered(&self) -> i32 {
         self.millivolts_filtered
     }

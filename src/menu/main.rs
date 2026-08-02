@@ -3,12 +3,12 @@ use core::fmt::Write;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
 use crate::menu::info::Info;
+use crate::menu::servo_tester::ServoTester;
 use crate::menu::{Button, MessageBus};
 use crate::{
     menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
     state::State,
 };
-use crate::menu::servo_tester::ServoTester;
 
 #[derive(Debug)]
 pub struct Main {}
@@ -16,6 +16,12 @@ pub struct Main {}
 impl Main {
     pub fn new() -> Self {
         Self {}
+    }
+}
+
+impl Default for Main {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -41,9 +47,11 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
                     message_bus
                         .push_back(Action::Open(Screen::PwmGenerator(PwmGenerator::new())))
                         .ok();
-                },
+                }
                 1 => {
-                    message_bus.push_back(Action::Open(Screen::ServoTester(ServoTester::new()))).ok();
+                    message_bus
+                        .push_back(Action::Open(Screen::ServoTester(ServoTester::new())))
+                        .ok();
                 }
                 3 => {
                     message_bus

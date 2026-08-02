@@ -27,14 +27,21 @@ impl ServoTester {
 
     fn apply_angle(&mut self, angle: u16, max_duty: u16, message_bus: &mut MessageBus) {
         self.angle = angle.clamp(0, self.max_angle);
-        message_bus.push_back(Action::SetDutyCycle(self.servo_angle(self.angle, max_duty))).ok();
+        message_bus
+            .push_back(Action::SetDutyCycle(self.servo_angle(self.angle, max_duty)))
+            .ok();
     }
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoTester {
     fn init(&mut self, _state: &State, message_bus: &mut MessageBus) {
         message_bus.push_back(Action::DisablePWM).ok();
-        message_bus.push_back(Action::SetFrequencyAndDutyCyclePercent(HertzU32::from_raw(50), 0)).ok();
+        message_bus
+            .push_back(Action::SetFrequencyAndDutyCyclePercent(
+                HertzU32::from_raw(50),
+                0,
+            ))
+            .ok();
         message_bus.push_back(Action::EnablePWM).ok();
     }
 
@@ -50,14 +57,24 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoTester {
                 write!(buf, "{}", state.pulse_time_us()).unwrap();
             }
 
-            1 => { write!(buf, "Zero").unwrap() }
-            2 => { write!(buf, "Max").unwrap() }
+            1 => write!(buf, "Zero").unwrap(),
+            2 => write!(buf, "Max").unwrap(),
             _ => {}
         }
     }
 
-    fn encoder_edit(&mut self, delta: i16, _speed: EncoderSpeed, state: &State, message_bus: &mut MessageBus) {
-        self.apply_angle((self.angle as i16 + delta) as u16, state.max_duty_cycle, message_bus);
+    fn encoder_edit(
+        &mut self,
+        delta: i16,
+        _speed: EncoderSpeed,
+        state: &State,
+        message_bus: &mut MessageBus,
+    ) {
+        self.apply_angle(
+            (self.angle as i16 + delta) as u16,
+            state.max_duty_cycle,
+            message_bus,
+        );
     }
 
     fn button(&mut self, pos: u8, state: &State, button: Button, message_bus: &mut MessageBus) {

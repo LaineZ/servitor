@@ -14,16 +14,17 @@ pub mod graphics;
 pub mod menu;
 pub mod state;
 
+#[allow(unused_imports)]
+use panic_rtt_target as _;
+
 use crate::battery::Battery;
 use crate::menu::Action;
 use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
-use core::panic::PanicInfo;
 use cortex_m_rt::entry;
-use panic_rtt_target as _;
 //use panic_halt as _;
 use port_expander::dev::pcf8574::Pcf8574;
-use rtt_target::{rprintln, rtt_init_print};
+use rtt_target::rtt_init_print;
 use stm32f1xx_hal::adc::SampleTime;
 use stm32f1xx_hal::timer::{Channel, Tim3NoRemap};
 use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
@@ -105,7 +106,7 @@ fn main() -> ! {
     );
 
     let delay = cp.SYST.delay(&rcc.clocks);
-    let mut delay2 = tim1.delay_us(&mut rcc);
+    let _delay2 = tim1.delay_us(&mut rcc);
     let mut i2c_expander = Pcf8574::new(i2c, true, true, true);
     let mut battery = Battery::new();
     let mut lcd: LcdDisplay<_, _> = LcdDisplay::new_pcf8574(&mut i2c_expander, delay)
@@ -162,68 +163,61 @@ fn main() -> ! {
 
         ui.draw(&state, &mut lcd);
 
-        loop {
-            if let Some(message) = ui.messages.pop_front() {
-                rprintln!("{:?}", message);
-                match message {
-                    Action::Open(screen) => {
-                        ui.switch_screen(screen, &state, &mut lcd)
-                    }
+        while let Some(message) = ui.messages.pop_front() {
+            match message {
+                Action::Open(screen) => ui.switch_screen(screen, &state, &mut lcd),
 
-                    Action::ToggleBacklight => {
-                        state.backlight_on = !state.backlight_on;
-                        if state.backlight_on {
-                            lcd.backlight_on();
-                        } else {
-                            lcd.backlight_off();
-                        }
+                Action::ToggleBacklight => {
+                    state.backlight_on = !state.backlight_on;
+                    if state.backlight_on {
+                        lcd.backlight_on();
+                    } else {
+                        lcd.backlight_off();
                     }
+                }
 
-                    Action::SetDutyCyclePercent(value) => {
-                        state.max_duty_cycle = pwm.get_max_duty();
-                        state.set_duty_cycle_percent(value);
-                        pwm.set_duty(Channel::C1, state.duty_cycle());
-                    }
+                Action::SetDutyCyclePercent(value) => {
+                    state.max_duty_cycle = pwm.get_max_duty();
+                    state.set_duty_cycle_percent(value);
+                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                }
 
-                    Action::SetFrequencyAndDutyCyclePercent(hertz, percent) => {
-                        state.max_duty_cycle = pwm.get_max_duty();
-                        state.set_frequency(hertz);
-                        state.set_duty_cycle_percent(percent);
-                        pwm.set_duty(Channel::C1, state.duty_cycle());
-                        pwm.set_period(hertz);
-                    }
+                Action::SetFrequencyAndDutyCyclePercent(hertz, percent) => {
+                    state.max_duty_cycle = pwm.get_max_duty();
+                    state.set_frequency(hertz);
+                    state.set_duty_cycle_percent(percent);
+                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                    pwm.set_period(hertz);
+                }
 
-                    Action::TogglePWM => {
-                        state.pwm_enabled = !state.pwm_enabled;
-                        if state.pwm_enabled {
-                            pwm.enable(Channel::C1);
-                        } else {
-                            pwm.disable(Channel::C1);
-                        }
-                    }
-
-                    Action::DisablePWM => {
-                        state.pwm_enabled = false;
+                Action::TogglePWM => {
+                    state.pwm_enabled = !state.pwm_enabled;
+                    if state.pwm_enabled {
+                        pwm.enable(Channel::C1);
+                    } else {
                         pwm.disable(Channel::C1);
                     }
-
-                    Action::EnablePWM => {
-                        state.pwm_enabled = true;
-                        pwm.enable(Channel::C1);
-                    }
-
-                    Action::ToggleEdit => {
-                        ui.focused = !ui.focused;
-                    }
-
-                    Action::SetDutyCycle(value) => {
-                        state.set_duty_cycle(value);
-                        pwm.set_duty(Channel::C1, state.duty_cycle());
-                    }
-                    _ => {}
                 }
-            } else {
-                break;
+
+                Action::DisablePWM => {
+                    state.pwm_enabled = false;
+                    pwm.disable(Channel::C1);
+                }
+
+                Action::EnablePWM => {
+                    state.pwm_enabled = true;
+                    pwm.enable(Channel::C1);
+                }
+
+                Action::ToggleEdit => {
+                    ui.focused = !ui.focused;
+                }
+
+                Action::SetDutyCycle(value) => {
+                    state.set_duty_cycle(value);
+                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                }
+                _ => {}
             }
         }
 
