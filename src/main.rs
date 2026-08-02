@@ -119,6 +119,8 @@ fn main() -> ! {
 
     let mut pwm =
         tim3.pwm_hz::<Tim3NoRemap, _, _>(pwm_output, &mut afio.mapr, state.frequency(), &mut rcc);
+
+    // ебнуть волтаж дивайдер чтобы не пердело
     for _ in 0..1000 {
         battery.update(adc1.read(&mut battery_divider).unwrap_or_default());
     }
@@ -133,11 +135,15 @@ fn main() -> ! {
 
         state.battery_mv = battery.millivolts_filtered() as u16;
 
-        let action = if encoder_button.click() {
-            ui.press(&mut state, menu::Button::Encoder, &mut lcd)
-        } else if fn_btn.click() {
-            ui.press(&mut state, menu::Button::Function, &mut lcd)
-        } else if delta != 0 {
+        if encoder_button.click() {
+            ui.press(&mut state, menu::Button::Encoder, &mut lcd);
+        }
+
+        if fn_btn.click() {
+            ui.press(&mut state, menu::Button::Function, &mut lcd);
+        }
+
+        if delta != 0 {
             // encoder rotation
             last = now;
             let speed = match delta.abs() {
@@ -148,50 +154,79 @@ fn main() -> ! {
                 _ => EncoderSpeed::BlazinglyFast,
             };
             ui.update_cursor(delta.clamp(-1, 1), speed, &mut state, &mut lcd)
-        } else {
-            Action::None
-        };
-
-        match action {
-            Action::ToggleBacklight => {
-                if state.backlight_on {
-                    lcd.backlight_on();
-                } else {
-                    lcd.backlight_off();
-                }
-            }
-
-            Action::SetDutyCyclePercent(value) => {
-                state.max_duty_cycle = pwm.get_max_duty();
-                state.set_duty_cycle_percent(value);
-                pwm.set_duty(Channel::C1, state.duty_cycle());
-            }
-
-            Action::SetFrequencyAndDutyCyclePercent(hertz, percent) => {
-                state.max_duty_cycle = pwm.get_max_duty();
-                state.set_duty_cycle_percent(percent);
-                pwm.set_duty(Channel::C1, state.duty_cycle());
-                pwm.set_period(hertz);
-            }
-
-            Action::TogglePWM => {
-                if state.pwm_enabled {
-                    pwm.enable(Channel::C1);
-                } else {
-                    pwm.disable(Channel::C1);
-                }
-            }
-
-            Action::SetDutyCycle(value) => {
-                state.set_duty_cycle(value);
-            }
-            _ => {}
-        };
+        }
 
         if back_btn.is_low() {
             ui.back(&state, &mut lcd);
         }
 
-        ui.update(&state, &mut lcd);
+        ui.draw(&state, &mut lcd);
+
+        loop {
+            if let Some(message) = ui.messages.pop_front() {
+                rprintln!("{:?}", message);
+                match message {
+                    Action::Open(screen) => {
+                        ui.switch_screen(screen, &state, &mut lcd)
+                    }
+
+                    Action::ToggleBacklight => {
+                        state.backlight_on = !state.backlight_on;
+                        if state.backlight_on {
+                            lcd.backlight_on();
+                        } else {
+                            lcd.backlight_off();
+                        }
+                    }
+
+                    Action::SetDutyCyclePercent(value) => {
+                        state.max_duty_cycle = pwm.get_max_duty();
+                        state.set_duty_cycle_percent(value);
+                        pwm.set_duty(Channel::C1, state.duty_cycle());
+                    }
+
+                    Action::SetFrequencyAndDutyCyclePercent(hertz, percent) => {
+                        state.max_duty_cycle = pwm.get_max_duty();
+                        state.set_frequency(hertz);
+                        state.set_duty_cycle_percent(percent);
+                        pwm.set_duty(Channel::C1, state.duty_cycle());
+                        pwm.set_period(hertz);
+                    }
+
+                    Action::TogglePWM => {
+                        state.pwm_enabled = !state.pwm_enabled;
+                        if state.pwm_enabled {
+                            pwm.enable(Channel::C1);
+                        } else {
+                            pwm.disable(Channel::C1);
+                        }
+                    }
+
+                    Action::DisablePWM => {
+                        state.pwm_enabled = false;
+                        pwm.disable(Channel::C1);
+                    }
+
+                    Action::EnablePWM => {
+                        state.pwm_enabled = true;
+                        pwm.enable(Channel::C1);
+                    }
+
+                    Action::ToggleEdit => {
+                        ui.focused = !ui.focused;
+                    }
+
+                    Action::SetDutyCycle(value) => {
+                        state.set_duty_cycle(value);
+                        pwm.set_duty(Channel::C1, state.duty_cycle());
+                    }
+                    _ => {}
+                }
+            } else {
+                break;
+            }
+        }
+
+        ui.update(&state);
     }
 }

@@ -2,13 +2,15 @@ use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
-use crate::menu::Button;
 use crate::menu::info::Info;
+use crate::menu::{Button, MessageBus};
 use crate::{
     menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
     state::State,
 };
+use crate::menu::servo_tester::ServoTester;
 
+#[derive(Debug)]
 pub struct Main {}
 
 impl Main {
@@ -32,15 +34,26 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
         };
     }
 
-    fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
+    fn button(&mut self, pos: u8, _state: &State, button: Button, message_bus: &mut MessageBus) {
         if button == Button::Encoder {
             match pos {
-                0 => Action::Open(Screen::PwmGenerator(PwmGenerator::new())),
-                3 => Action::Open(Screen::Settings(Settings::new())),
-                _ => Action::None,
+                0 => {
+                    message_bus
+                        .push_back(Action::Open(Screen::PwmGenerator(PwmGenerator::new())))
+                        .ok();
+                },
+                1 => {
+                    message_bus.push_back(Action::Open(Screen::ServoTester(ServoTester::new()))).ok();
+                }
+                3 => {
+                    message_bus
+                        .push_back(Action::Open(Screen::Settings(Settings::new())))
+                        .ok();
+                }
+                _ => {}
             }
         } else {
-            Action::Open(Screen::Info(Info))
+            message_bus.push_back(Action::Open(Screen::Info(Info))).ok();
         }
     }
 }

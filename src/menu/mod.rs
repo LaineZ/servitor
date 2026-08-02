@@ -14,19 +14,17 @@ use core::cmp::PartialEq;
 use core::marker::PhantomData;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
+use crate::menu::servo_tester::ServoTester;
 
 pub type LcdString = heapless::String<15>;
+pub type MessageBus = heapless::Deque<Action, 16>;
 
-pub enum Screen {
-    Main(Main),
-    Settings(settings::Settings),
-    PwmGenerator(PwmGenerator),
-    Info(info::Info),
-}
-
+#[derive(Debug)]
 pub enum Action {
     None,
     ToggleBacklight,
+    DisablePWM,
+    EnablePWM,
     ToggleEdit,
     TogglePWM,
     SetFrequencyAndDutyCyclePercent(HertzU32, u8),
@@ -49,44 +47,60 @@ pub enum SelectionType {
     Focused,
 }
 
-impl Screen {
-    fn get_mut<T: OutputPin + Sized, D: DelayNs + Sized>(&mut self) -> &mut dyn Menu<T, D> {
-        match self {
-            Screen::Main(x) => x,
-            Screen::Settings(x) => x,
-            Screen::PwmGenerator(x) => x,
-            Screen::Info(x) => x,
+macro_rules! screens {
+    ($($name:ident($ty:ty)),* $(,)?) => {
+        #[derive(Debug)]
+        pub enum Screen {
+            $(
+                $name($ty),
+            )*
         }
-    }
 
-    fn get<T: OutputPin + Sized, D: DelayNs + Sized>(&self) -> &dyn Menu<T, D> {
-        match self {
-            Screen::Main(x) => x,
-            Screen::Settings(x) => x,
-            Screen::PwmGenerator(x) => x,
-            Screen::Info(x) => x,
-        }
-    }
+        impl Screen {
+            fn get_mut<T: OutputPin, D: DelayNs>(&mut self) -> &mut dyn Menu<T, D> {
+                match self {
+                    $(Screen::$name(x) => x,)*
+                }
+            }
 
-    fn is_main(&self) -> bool {
-        match self {
-            Screen::Main(_x) => true,
-            _ => false,
+            fn get<T: OutputPin, D: DelayNs>(&self) -> &dyn Menu<T, D> {
+                match self {
+                    $(Screen::$name(x) => x,)*
+                }
+            }
+
+            fn is_main(&self) -> bool {
+                matches!(self, Screen::Main(_))
+            }
         }
-    }
+    };
+}
+
+screens! {
+    Main(Main),
+    Settings(settings::Settings),
+    PwmGenerator(PwmGenerator),
+    ServoTester(ServoTester),
+    Info(info::Info),
 }
 
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
-    fn init(&mut self, _state: &State) {}
+    fn init(&mut self, _state: &State, message_bus: &mut MessageBus) {}
+    fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
     fn len(&self) -> u8;
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
     fn interactive(&self) -> bool {
         true
     }
-    fn encoder_edit(&mut self, _delta: i16, _speed: EncoderSpeed, _state: &State) -> Action {
-        Action::None
+    fn encoder_edit(
+        &mut self,
+        _delta: i16,
+        _speed: EncoderSpeed,
+        _state: &State,
+        message_bus: &mut MessageBus,
+    ) {
     }
-    fn button(&mut self, pos: u8, state: &State, button: Button) -> Action;
+    fn button(&mut self, pos: u8, state: &State, button: Button, message_bus: &mut MessageBus) {}
     fn update(&mut self, _state: &State, focused: bool) {}
 }
 
@@ -118,7 +132,8 @@ where
 
 pub struct Ui<T, D> {
     current_menu: Screen,
-    focused: bool,
+    pub messages: MessageBus,
+    pub focused: bool,
     cursor: u8,
     scroll: u8,
     _timer: PhantomData<T>,
@@ -135,6 +150,7 @@ where
             focused: false,
             cursor: 0,
             scroll: 0,
+            messages: MessageBus::new(),
             current_menu: Screen::Main(Main::new()),
             _timer: PhantomData::default(),
             _display: PhantomData::default(),
@@ -172,7 +188,7 @@ where
         self.current_menu = screen;
         self.cursor = 0;
         self.scroll = 0;
-        self.current_menu.get_mut::<T, D>().init(state);
+        self.current_menu.get_mut::<T, D>().init(state, &mut self.messages);
     }
 
     fn move_cursor(&mut self, delta: i16, lcd: &mut LcdDisplay<T, D>) {
@@ -201,59 +217,18 @@ where
         speed: EncoderSpeed,
         state: &mut State,
         lcd: &mut LcdDisplay<T, D>,
-    ) -> Action {
+    ) {
         if !self.focused {
             self.move_cursor(delta, lcd);
         } else {
             let menu = self.current_menu.get_mut::<T, D>();
-            let govno = menu.encoder_edit(delta, speed, state);
-
-            match govno {
-                Action::SetFrequencyAndDutyCyclePercent(freq, percent) => {
-                    state.set_frequency(freq);
-                    state.set_duty_cycle_percent(percent);
-                }
-
-                Action::SetDutyCyclePercent(value) => {
-                    state.set_duty_cycle_percent(value);
-                }
-
-                _ => {}
-            }
-
-            return govno;
+            menu.encoder_edit(delta, speed, state, &mut self.messages);
         }
-
-        Action::None
     }
 
-    pub fn press(
-        &mut self,
-        state: &mut State,
-        button: Button,
-        lcd: &mut LcdDisplay<T, D>,
-    ) -> Action {
+    pub fn press(&mut self, state: &mut State, button: Button, lcd: &mut LcdDisplay<T, D>) {
         let menu = self.current_menu.get_mut::<T, D>();
-        let action = menu.button(self.cursor + self.scroll, state, button);
-        match action {
-            Action::Open(screen) => {
-                self.switch_screen(screen, state, lcd);
-                return Action::None;
-            }
-            Action::ToggleBacklight => {
-                state.backlight_on = !state.backlight_on;
-            }
-            Action::TogglePWM => {
-                state.pwm_enabled = !state.pwm_enabled;
-            }
-            Action::ToggleEdit => {
-                self.focused = !self.focused;
-                return Action::ToggleEdit;
-            }
-            _ => {}
-        }
-
-        action
+        menu.button(self.cursor + self.scroll, state, button, &mut self.messages);
     }
 
     pub fn back(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {
@@ -263,7 +238,12 @@ where
         }
     }
 
-    pub fn update(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {
+    pub fn update(&mut self, state: &State) {
+        let menu = self.current_menu.get_mut::<T, D>();
+        menu.update(state, self.focused);
+    }
+
+    pub fn draw(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {
         let menu = self.current_menu.get_mut::<T, D>();
         let len = menu.len();
         let mut buf = LcdString::new();
@@ -294,7 +274,6 @@ where
                 print_line(lcd, row, SelectionType::NotInteractive, &buf);
             }
         }
-        menu.update(state, self.focused);
         self.draw_scroll_icon(lcd);
         lcd.set_character(0, graphics::battery_rows(state.battery_level()));
         lcd.set_position(15, 0);

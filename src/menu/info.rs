@@ -1,18 +1,15 @@
-use crate::menu::{Action, Button, LcdString, Menu, Screen};
+use crate::menu::{Action, Button, LcdString, Menu, MessageBus, Screen};
 use crate::state::State;
 use core::fmt::Write;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::OutputPin;
 
+#[derive(Debug)]
 pub struct Info;
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Info {
     fn len(&self) -> u8 {
         2
-    }
-
-    fn interactive(&self) -> bool {
-        false
     }
 
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString) {
@@ -35,7 +32,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Info {
         };
     }
 
-    fn button(&mut self, _pos: u8, _state: &State, _button: Button) -> Action {
-        Action::None
+    fn interactive(&self) -> bool {
+        false
     }
 }

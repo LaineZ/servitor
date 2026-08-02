@@ -2,12 +2,13 @@ use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
-use crate::menu::Button;
+use crate::menu::{Button, MessageBus};
 use crate::{
     menu::{Action, LcdString, Menu},
     state::State,
 };
 
+#[derive(Debug)]
 pub struct Settings;
 
 impl Settings {
@@ -35,14 +36,12 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Settings {
         }
     }
 
-    fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
+    fn button(&mut self, pos: u8, _state: &State, button: Button, message_bus: &mut MessageBus) {
         if button == Button::Encoder {
-            return match pos {
-                0 => Action::ToggleBacklight,
-                _ => Action::None,
+            match pos {
+                0 => {message_bus.push_back(Action::ToggleBacklight).ok(); },
+                _ => {},
             };
         }
-
-        Action::None
     }
 }

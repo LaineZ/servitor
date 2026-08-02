@@ -2,7 +2,7 @@ use core::fmt::Write;
 #[allow(unused_imports)]
 use micromath::F32Ext;
 
-use crate::menu::Button;
+use crate::menu::{Button, MessageBus};
 use crate::{
     EncoderSpeed,
     menu::{Action, LcdString, Menu},
@@ -10,6 +10,8 @@ use crate::{
 };
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
+use rtt_target::rprintln;
+
 fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     let freq_hz = frequency.to_Hz();
 
@@ -28,13 +30,14 @@ fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
     }
 }
 
-#[derive(PartialEq, Clone, Copy)]
+#[derive(PartialEq, Clone, Copy, Debug)]
 enum Editing {
     None = 0,
     Frequency = 1,
     DutyCycle = 2,
 }
 
+#[derive(Debug)]
 pub struct PwmGenerator {
     editing: Editing,
     fine: bool,
@@ -76,8 +79,12 @@ impl PwmGenerator {
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
-    fn init(&mut self, state: &State) {
+    fn init(&mut self, state: &State, _message_bus: &mut MessageBus) {
         self.duty_percent = Some(state.duty_cycle_percent())
+    }
+
+    fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {
+        
     }
 
     fn len(&self) -> u8 {
@@ -111,7 +118,13 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
         };
     }
 
-    fn encoder_edit(&mut self, delta: i16, speed: EncoderSpeed, state: &State) -> Action {
+    fn encoder_edit(
+        &mut self,
+        delta: i16,
+        speed: EncoderSpeed,
+        state: &State,
+        message_bus: &mut MessageBus,
+    ) {
         match self.editing {
             Editing::Frequency => {
                 let step = self.frequency_step(state.frequency().to_Hz(), speed);
@@ -122,10 +135,12 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                     .saturating_add_signed(delta as i32 * step as i32)
                     .clamp(1, 1_000_000);
 
-                Action::SetFrequencyAndDutyCyclePercent(
-                    HertzU32::from_raw(new_freq),
-                    self.duty_percent.unwrap_or_default(),
-                )
+                message_bus
+                    .push_back(Action::SetFrequencyAndDutyCyclePercent(
+                        HertzU32::from_raw(new_freq),
+                        self.duty_percent.unwrap_or_default(),
+                    ))
+                    .ok();
             }
             Editing::DutyCycle => {
                 let step = match speed {
@@ -140,30 +155,34 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                         as u8,
                 );
 
-                Action::SetDutyCyclePercent(self.duty_percent.unwrap_or_default())
+                message_bus
+                    .push_back(Action::SetDutyCyclePercent(
+                        self.duty_percent.unwrap_or_default(),
+                    ))
+                    .ok();
             }
 
-            _ => unreachable!(),
+            _ => {
+                unreachable!()
+            },
         }
     }
 
-    fn button(&mut self, pos: u8, _state: &State, button: Button) -> Action {
+    fn button(&mut self, pos: u8, _state: &State, button: Button, message_bus: &mut MessageBus) {
         if button == Button::Encoder {
             unsafe {
                 self.editing = core::mem::transmute::<u8, Editing>(pos + 1);
             }
-            return Action::ToggleEdit;
+            message_bus.push_back(Action::ToggleEdit).ok();
         }
 
         if button == Button::Function {
             if self.editing != Editing::None {
                 self.fine = !self.fine;
             } else {
-                return Action::TogglePWM;
+                message_bus.push_back(Action::TogglePWM).ok();
             }
         }
-
-        Action::None
     }
 
     fn update(&mut self, state: &State, focused: bool) {
