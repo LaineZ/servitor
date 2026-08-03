@@ -1,4 +1,6 @@
+use core::time::Duration;
 use fugit::{HertzU32, RateExtU32};
+use rtt_target::rprintln;
 use stm32f1xx_hal::time::Hz;
 
 pub struct State {
@@ -53,9 +55,19 @@ impl State {
             (u32::from(self.max_duty_cycle) * u32::from(percent.clamp(0, 100)) / 100) as u16;
     }
 
-    pub fn pulse_time_us(&self) -> u32 {
-        (self.duty_cycle as u64 * 1_000_000
-            / (self.frequency.to_Hz() as u64 * self.max_duty_cycle as u64)) as u32
+    pub fn pulse_time(&self) -> Duration {
+        Duration::from_nanos(
+            self.duty_cycle as u64 * 1_000_000_000
+                / (self.frequency.to_Hz() as u64 * self.max_duty_cycle as u64),
+        )
+    }
+
+    pub fn set_pulse_time(&mut self, duration: Duration) {
+        let duty =
+            duration.as_nanos() * self.frequency.to_Hz() as u128 * self.max_duty_cycle as u128
+                / 1_000_000_000;
+
+        self.duty_cycle = duty.clamp(0, self.max_duty_cycle as u128) as u16;
     }
 
     pub fn battery_level(&self) -> u8 {

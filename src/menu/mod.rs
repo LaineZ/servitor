@@ -1,10 +1,10 @@
 mod info;
 pub mod main;
 pub mod pwm_generator;
-mod servo_tester;
+mod servo_signal;
 pub mod settings;
 
-use crate::menu::servo_tester::ServoTester;
+use crate::menu::servo_signal::ServoSignal;
 use crate::{
     EncoderSpeed, graphics,
     menu::{main::Main, pwm_generator::PwmGenerator},
@@ -13,6 +13,7 @@ use crate::{
 use ag_lcd::LcdDisplay;
 use core::cmp::PartialEq;
 use core::marker::PhantomData;
+use core::time::Duration;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
 
@@ -27,9 +28,10 @@ pub enum Action {
     EnablePWM,
     ToggleEdit,
     TogglePWM,
-    SetFrequencyAndDutyCyclePercent(HertzU32, u8),
+    SetFrequency(HertzU32),
     SetDutyCyclePercent(u8),
     SetDutyCycle(u16),
+    SetPulse(Duration),
     Open(Screen),
 }
 
@@ -74,7 +76,7 @@ screens! {
     Main(Main),
     Settings(settings::Settings),
     PwmGenerator(PwmGenerator),
-    ServoTester(ServoTester),
+    ServoSignal(ServoSignal),
     Info(info::Info),
 }
 
@@ -180,6 +182,7 @@ where
     }
 
     pub fn switch_screen(&mut self, screen: Screen, state: &State, lcd: &mut LcdDisplay<T, D>) {
+        self.messages.push_back(Action::DisablePWM).ok();
         lcd.clear();
         self.current_menu = screen;
         self.cursor = 0;

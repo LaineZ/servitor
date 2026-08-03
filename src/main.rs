@@ -1,10 +1,3 @@
-//! Blinks an LED
-//!
-//! This assumes that a LED is connected to pc13 as is the case on the blue pill board.
-//!
-//! Note: Without additional hardware, PC13 should not be used to drive an LED, see page 5.1.2 of
-//! the reference manual for an explanation. This is not an issue on the blue pill.
-
 #![no_std]
 #![no_main]
 
@@ -13,6 +6,7 @@ pub mod button;
 pub mod graphics;
 pub mod menu;
 pub mod state;
+mod utils;
 
 #[allow(unused_imports)]
 use panic_rtt_target as _;
@@ -182,11 +176,9 @@ fn main() -> ! {
                     pwm.set_duty(Channel::C1, state.duty_cycle());
                 }
 
-                Action::SetFrequencyAndDutyCyclePercent(hertz, percent) => {
+                Action::SetFrequency(hertz) => {
                     state.max_duty_cycle = pwm.get_max_duty();
                     state.set_frequency(hertz);
-                    state.set_duty_cycle_percent(percent);
-                    pwm.set_duty(Channel::C1, state.duty_cycle());
                     pwm.set_period(hertz);
                 }
 
@@ -215,6 +207,11 @@ fn main() -> ! {
 
                 Action::SetDutyCycle(value) => {
                     state.set_duty_cycle(value);
+                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                }
+
+                Action::SetPulse(value) => {
+                    state.set_pulse_time(value);
                     pwm.set_duty(Channel::C1, state.duty_cycle());
                 }
                 _ => {}

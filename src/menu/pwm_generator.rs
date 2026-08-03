@@ -7,30 +7,13 @@ use crate::{
     EncoderSpeed,
     menu::{Action, LcdString, Menu},
     state::State,
+    utils,
 };
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
 
-fn format_freq(buf: &mut LcdString, frequency: HertzU32) {
-    let freq_hz = frequency.to_Hz();
-
-    if freq_hz < 10_000 {
-        write!(buf, "{}Hz", freq_hz).unwrap();
-    } else if freq_hz < 1_000_000 {
-        let whole = freq_hz / 1_000;
-        let frac = (freq_hz % 1_000) / 10;
-
-        write!(buf, "{}.{:02}kHz", whole, frac).unwrap();
-    } else {
-        let whole = freq_hz / 1_000_000;
-        let frac = (freq_hz % 1_000_000) / 1_000;
-
-        write!(buf, "{}.{:03}MHz", whole, frac).unwrap();
-    }
-}
-
 #[derive(PartialEq, Clone, Copy, Debug)]
-enum Editing {
+pub enum Editing {
     None = 0,
     Frequency = 1,
     DutyCycle = 2,
@@ -88,17 +71,15 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
         self.duty_percent = Some(state.duty_cycle_percent())
     }
 
-    fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
-
     fn len(&self) -> u8 {
-        3
+        2
     }
 
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString) {
         match index {
             0 => {
                 write!(buf, "F ").unwrap_or_default();
-                format_freq(buf, state.frequency());
+                utils::format_freq(buf, state.frequency());
                 if self.fine && self.editing == Editing::Frequency {
                     write!(buf, "(F)").unwrap_or_default();
                 }
@@ -116,7 +97,6 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                     write!(buf, "(F)").unwrap_or_default();
                 }
             }
-            2 => write!(buf, "Presets").unwrap_or_default(),
             _ => {}
         };
     }
@@ -139,8 +119,11 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
                     .clamp(1, 1_000_000);
 
                 message_bus
-                    .push_back(Action::SetFrequencyAndDutyCyclePercent(
-                        HertzU32::from_raw(new_freq),
+                    .push_back(Action::SetFrequency(HertzU32::from_raw(new_freq)))
+                    .ok();
+
+                message_bus
+                    .push_back(Action::SetDutyCyclePercent(
                         self.duty_percent.unwrap_or_default(),
                     ))
                     .ok();

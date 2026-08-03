@@ -3,7 +3,7 @@ use core::fmt::Write;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
 use crate::menu::info::Info;
-use crate::menu::servo_tester::ServoTester;
+use crate::menu::servo_signal::ServoSignal;
 use crate::menu::{Button, MessageBus};
 use crate::{
     menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
@@ -32,8 +32,8 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
 
     fn entry(&self, index: u8, _state: &State, buf: &mut LcdString) {
         match index {
-            0 => write!(buf, "PWM generator").unwrap_or_default(),
-            1 => write!(buf, "Servo tester").unwrap_or_default(),
+            0 => write!(buf, "PWM").unwrap_or_default(),
+            1 => write!(buf, "Servo signal").unwrap_or_default(),
             2 => write!(buf, "Frequency").unwrap_or_default(),
             3 => write!(buf, "Settings").unwrap_or_default(),
             _ => {}
@@ -50,7 +50,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
                 }
                 1 => {
                     message_bus
-                        .push_back(Action::Open(Screen::ServoTester(ServoTester::new())))
+                        .push_back(Action::Open(Screen::ServoSignal(ServoSignal::new())))
                         .ok();
                 }
                 3 => {
