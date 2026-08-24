@@ -6,7 +6,8 @@ use core::fmt::Write;
 use core::time::Duration;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::OutputPin;
-use fugit::{HertzU32, RateExtU32};
+use fugit::{HertzU32};
+use crate::utils::SERVO_FREQUENCIES_HERTZ;
 
 #[derive(Debug)]
 pub struct ServoSignal {
@@ -22,8 +23,6 @@ impl ServoSignal {
         }
     }
 }
-
-const SERVO_FREQUENCES_HERTZ: [u32; 2] = [50, 100];
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSignal {
     fn init(&mut self, _state: &State, message_bus: &mut MessageBus) {
@@ -64,10 +63,10 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSignal {
     ) {
         match self.editing {
             Editing::Frequency => {
-                self.selected_frequency =
-                    ((self.selected_frequency as i16 + delta) as usize) % SERVO_FREQUENCES_HERTZ.len();
+                self.selected_frequency = ((self.selected_frequency as i16 + delta) as usize)
+                    % SERVO_FREQUENCIES_HERTZ.len();
 
-                let freq = SERVO_FREQUENCES_HERTZ[self.selected_frequency];
+                let freq = SERVO_FREQUENCIES_HERTZ[self.selected_frequency];
                 let duty = state.pulse_time();
 
                 message_bus
@@ -112,7 +111,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSignal {
         }
     }
 
-    fn update(&mut self, _state: &State, focused: bool) {
+    fn update(&mut self, _state: &State, focused: bool, message_bus: &mut MessageBus) {
         if !focused {
             self.editing = Editing::None;
         }

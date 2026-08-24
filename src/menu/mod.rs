@@ -2,6 +2,7 @@ mod info;
 pub mod main;
 pub mod pwm_generator;
 mod servo_signal;
+mod servo_sweep;
 pub mod settings;
 
 use crate::menu::servo_signal::ServoSignal;
@@ -16,6 +17,7 @@ use core::marker::PhantomData;
 use core::time::Duration;
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 use fugit::HertzU32;
+use crate::menu::servo_sweep::ServoSweep;
 
 pub type LcdString = heapless::String<15>;
 pub type MessageBus = heapless::Deque<Action, 16>;
@@ -31,6 +33,7 @@ pub enum Action {
     SetFrequency(HertzU32),
     SetDutyCyclePercent(u8),
     SetDutyCycle(u16),
+    DelayMs(u32),
     SetPulse(Duration),
     Open(Screen),
 }
@@ -77,6 +80,7 @@ screens! {
     Settings(settings::Settings),
     PwmGenerator(PwmGenerator),
     ServoSignal(ServoSignal),
+    ServoSweep(ServoSweep),
     Info(info::Info),
 }
 
@@ -99,7 +103,7 @@ pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
     }
     fn button(&mut self, _pos: u8, _state: &State, _button: Button, _message_bus: &mut MessageBus) {
     }
-    fn update(&mut self, _state: &State, _focused: bool) {}
+    fn update(&mut self, _state: &State, _focused: bool, _message_bus: &mut MessageBus) {}
 }
 
 fn print_line<T, D>(lcd: &mut LcdDisplay<T, D>, row: u8, selection: SelectionType, text: &str)
@@ -241,7 +245,7 @@ where
 
     pub fn update(&mut self, state: &State) {
         let menu = self.current_menu.get_mut::<T, D>();
-        menu.update(state, self.focused);
+        menu.update(state, self.focused, &mut self.messages);
     }
 
     pub fn draw(&mut self, state: &State, lcd: &mut LcdDisplay<T, D>) {

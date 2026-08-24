@@ -10,13 +10,13 @@ mod utils;
 
 #[allow(unused_imports)]
 use panic_rtt_target as _;
+//use panic_halt as _;
 
 use crate::battery::Battery;
 use crate::menu::Action;
 use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
-//use panic_halt as _;
 use port_expander::dev::pcf8574::Pcf8574;
 use rtt_target::rtt_init_print;
 use stm32f1xx_hal::adc::SampleTime;
@@ -99,16 +99,19 @@ fn main() -> ! {
         1000,
     );
 
-    let delay = cp.SYST.delay(&rcc.clocks);
-    let _delay2 = tim1.delay_us(&mut rcc);
+    let mut delay = cp.SYST.delay(&rcc.clocks);
+    let delay2 = tim1.delay_us(&mut rcc);
     let mut i2c_expander = Pcf8574::new(i2c, true, true, true);
     let mut battery = Battery::new();
-    let mut lcd: LcdDisplay<_, _> = LcdDisplay::new_pcf8574(&mut i2c_expander, delay)
+
+    let mut lcd: LcdDisplay<_, _> = LcdDisplay::new_pcf8574(&mut i2c_expander, delay2)
         .with_cursor(Cursor::Off)
         .with_lines(Lines::TwoLines)
         .build();
     lcd.home();
+
     adc1.set_sample_time(SampleTime::T_239);
+
     let mut last = tim2.cnt().read().cnt().bits() as i16 / 4;
     let mut state = State::new();
 
@@ -214,6 +217,11 @@ fn main() -> ! {
                     state.set_pulse_time(value);
                     pwm.set_duty(Channel::C1, state.duty_cycle());
                 }
+
+                Action::DelayMs(value) => {
+                    delay.delay_ms(value)
+                }
+
                 _ => {}
             }
         }

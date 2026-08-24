@@ -9,6 +9,7 @@ use crate::{
     menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
     state::State,
 };
+use crate::menu::servo_sweep::ServoSweep;
 
 #[derive(Debug)]
 pub struct Main {}
@@ -34,8 +35,9 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
         match index {
             0 => write!(buf, "PWM").unwrap_or_default(),
             1 => write!(buf, "Servo signal").unwrap_or_default(),
-            2 => write!(buf, "Frequency").unwrap_or_default(),
-            3 => write!(buf, "Settings").unwrap_or_default(),
+            2 => write!(buf, "Servo sweep").unwrap_or_default(),
+            3 => write!(buf, "Frequency").unwrap_or_default(),
+            4 => write!(buf, "Settings").unwrap_or_default(),
             _ => {}
         };
     }
@@ -53,7 +55,12 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
                         .push_back(Action::Open(Screen::ServoSignal(ServoSignal::new())))
                         .ok();
                 }
-                3 => {
+                2 => {
+                    message_bus
+                        .push_back(Action::Open(Screen::ServoSweep(ServoSweep::new())))
+                        .ok();
+                }
+                4 => {
                     message_bus
                         .push_back(Action::Open(Screen::Settings(Settings::new())))
                         .ok();
