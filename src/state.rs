@@ -5,6 +5,7 @@ use stm32f1xx_hal::time::Hz;
 pub struct State {
     pub backlight_on: bool,
     frequency: HertzU32,
+    pub input_frequency: HertzU32,
     duty_cycle: u16,
     pub max_duty_cycle: u16,
     pub battery_mv: u16,
@@ -16,6 +17,7 @@ impl State {
         Self {
             backlight_on: true,
             frequency: Hz(50),
+            input_frequency: Hz(0),
             duty_cycle: 0,
             pwm_enabled: false,
             max_duty_cycle: 0,

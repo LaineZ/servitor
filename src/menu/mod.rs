@@ -28,6 +28,8 @@ pub enum Action {
     None,
     ToggleBacklight,
     ConfigurePWMOutput,
+    ConfigurePWMInput,
+    DisablePin,
     DisablePWM,
     EnablePWM,
     ToggleEdit,
@@ -84,12 +86,15 @@ screens! {
     ServoSignal(ServoSignal),
     ServoSweep(ServoSweep),
     Info(info::Info),
+    Frequency(frequency::Frequency)
 }
 
 #[allow(clippy::len_without_is_empty)]
 pub trait Menu<T: OutputPin + Sized, D: DelayNs + Sized> {
     fn init(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
-    fn leave(&mut self, _state: &State, _message_bus: &mut MessageBus) {}
+    fn leave(&mut self, _state: &State, message_bus: &mut MessageBus) {
+        message_bus.push_back(Action::DisablePin).ok();
+    }
     fn len(&self) -> u8;
     fn entry(&self, index: u8, state: &State, buf: &mut LcdString);
     fn interactive(&self) -> bool {
@@ -188,7 +193,7 @@ where
     }
 
     pub fn switch_screen(&mut self, screen: Screen, state: &State, lcd: &mut LcdDisplay<T, D>) {
-        self.messages.push_back(Action::DisablePWM).ok();
+        self.current_menu.get_mut::<T, D>().leave(state, &mut self.messages);
         lcd.clear();
         self.current_menu = screen;
         self.cursor = 0;

@@ -2,6 +2,7 @@ use core::fmt::Write;
 
 use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
+use crate::menu::frequency::Frequency;
 use crate::menu::info::Info;
 use crate::menu::servo_signal::ServoSignal;
 use crate::menu::servo_sweep::ServoSweep;
@@ -58,6 +59,11 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
                 2 => {
                     message_bus
                         .push_back(Action::Open(Screen::ServoSweep(ServoSweep::new())))
+                        .ok();
+                }
+                3 => {
+                    message_bus
+                        .push_back(Action::Open(Screen::Frequency(Frequency)))
                         .ok();
                 }
                 4 => {

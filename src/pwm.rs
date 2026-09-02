@@ -1,15 +1,19 @@
 use fugit::HertzU32;
+use rtt_target::rprintln;
 use stm32f1xx_hal::gpio::{Alternate, Cr, Dynamic, PA6, Pin};
 use stm32f1xx_hal::pac::TIM3;
 use stm32f1xx_hal::prelude::*;
 use stm32f1xx_hal::rcc::{Clocks, Rcc};
 use stm32f1xx_hal::timer::{Ch, Channel, PwmHz, Tim3NoRemap};
 
+
+const TIMER_FREQUENCY_HZ: u32 = 1_000_000;
+
 pub struct Controller {
     pin: PA6<Dynamic>,
     pwm: Option<PwmHz<TIM3, Tim3NoRemap, Ch<0>, Pin<'A', 6, Alternate>>>,
     tim3: Option<TIM3>,
-    pwm_state: PwmState,
+    pwn_input_state: PwmState,
     mode: Mode,
 }
 
@@ -28,8 +32,8 @@ impl Default for PwmState {
     }
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Mode {
+#[derive(Clone, Copy, Eq, PartialEq, Debug)]
+pub enum Mode {
     Disabled,
     Output,
     Input,
@@ -40,10 +44,14 @@ impl Controller {
         Self {
             tim3: Some(tim3),
             pin,
-            pwm_state: PwmState::default(),
+            pwn_input_state: PwmState::default(),
             pwm: None,
             mode: Mode::Disabled,
         }
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
     pub fn configure_output(
@@ -58,29 +66,103 @@ impl Controller {
             let pwm = tim3.pwm_hz::<Tim3NoRemap, _, _>(
                 pin2.into_alternate_push_pull(crl),
                 mapr,
-                self.pwm_state.frequency,
+                self.pwn_input_state.frequency,
                 rcc,
             );
-    
+
             self.mode = Mode::Output;
-            self.pwm = Some(pwm);   
+            self.pwm = Some(pwm);
         }
     }
 
-    pub fn read_pwm(&self, clocks: &Clocks) -> HertzU32 {
-        if self.mode == Mode::Input {
-            let tim3 = self.tim3.as_ref().unwrap();
-            let period = tim3.ccr1().read().bits();
-            let _high = tim3.ccr2().read().ccr().bits() as u32;
-            let pclk1 = clocks.pclk1().raw();
-            let hclk = clocks.hclk().raw();
+    pub fn configure_input(&mut self, crl: &mut Cr<'A', false>, rcc: &mut Rcc) {
+        let pin2 = unsafe { core::ptr::read(&self.pin) };
 
-            let tim3_clk = if hclk == pclk1 { pclk1 } else { pclk1 * 2 };
+        pin2.into_floating_input(crl);
 
-            return HertzU32::from_raw(tim3_clk.checked_div(period).unwrap_or_default());
+        rcc.apb1enr().modify(|_, w| {
+            w.tim3en().set_bit()
+        });
+        
+        let tim3 = self.tim3.take().unwrap();
+
+        tim3.cr1().modify(|_, w| w.cen().clear_bit());
+        tim3.ccer().write(|w| unsafe { w.bits(0) });
+        tim3.dier().write(|w| unsafe { w.bits(0) });
+        tim3.sr().write(|w| unsafe { w.bits(0) });
+        tim3.ccmr1_input().write(|w| unsafe { w.bits(0) });
+        tim3.ccmr2_input().write(|w| unsafe { w.bits(0) });
+        tim3.smcr().write(|w| unsafe { w.bits(0) });
+
+        let pclk1 = rcc.clocks.pclk1().raw();
+        let hclk = rcc.clocks.hclk().raw();
+
+        let tim3_clk = if hclk == pclk1 { pclk1 } else { pclk1 * 2 };
+
+        let psc = tim3_clk / TIMER_FREQUENCY_HZ - 1;
+
+        tim3.psc().write(|w| unsafe { w.psc().bits(psc as u16) });
+        tim3.arr().write(|w| unsafe { w.arr().bits(0xffff) });
+
+        // CH1 = TI1
+        // CH2 = TI1 indirect
+        tim3.ccmr1_input().modify(|_, w| unsafe {
+            w.cc1s().bits(0b01);
+            w.cc2s().bits(0b10);
+            w
+        });
+
+        // CH1 rising
+        // CH2 falling
+        tim3.ccer().modify(|_, w| {
+            w.cc1p().clear_bit();
+            w.cc2p().set_bit();
+            w
+        });
+
+        // Reset timer on rising edge of TI1
+        tim3.smcr().modify(|_, w| unsafe {
+            w.sms().bits(0b100);
+            w.ts().bits(0b101);
+            w
+        });
+
+        // Enable captures
+        tim3.ccer().modify(|_, w| {
+            w.cc1e().set_bit();
+            w.cc2e().set_bit();
+            w
+        });
+
+        // Start
+        tim3.cr1().modify(|_, w| w.cen().set_bit());
+
+        self.mode = Mode::Input;
+
+        rprintln!(
+            "CONFIGURED: CCMR1={:#x} CCER={:#x} SMCR={:#x} CR1={:#x}",
+            tim3.ccmr1_input().read().bits(),
+            tim3.ccer().read().bits(),
+            tim3.smcr().read().bits(),
+            tim3.cr1().read().bits(),
+        );
+        
+        self.tim3 = Some(tim3);
+    }
+
+    pub fn read_pwm(&self) -> HertzU32 {
+        if self.mode != Mode::Input {
+            return HertzU32::from_raw(0);
         }
 
-        HertzU32::from_raw(0)
+        let tim3 = self.tim3.as_ref().unwrap();
+        let ccr1 = tim3.ccr1().read().ccr().bits();
+        
+        if ccr1 == 0 {
+            return HertzU32::from_raw(0);
+        }
+
+        HertzU32::from_raw(TIMER_FREQUENCY_HZ / ccr1 as u32)
     }
 
     pub fn enable_pwm(&mut self) {
@@ -154,22 +236,22 @@ impl Controller {
 
     pub fn set_period(&mut self, frequency: HertzU32) {
         if self.mode == Mode::Output {
-            self.pwm_state.frequency = frequency;
+            self.pwn_input_state.frequency = frequency;
 
             let mut pwm = self.pwm.take();
-            pwm.as_mut().unwrap().set_period(self.pwm_state.frequency);
+            pwm.as_mut().unwrap().set_period(self.pwn_input_state.frequency);
             self.pwm = pwm;
         }
     }
 
     pub fn set_duty(&mut self, cycle: u16) {
         if self.mode == Mode::Output {
-            self.pwm_state.duty_cycle = cycle;
+            self.pwn_input_state.duty_cycle = cycle;
 
             let mut pwm = self.pwm.take();
             pwm.as_mut()
                 .unwrap()
-                .set_duty(Channel::C1, self.pwm_state.duty_cycle);
+                .set_duty(Channel::C1, self.pwn_input_state.duty_cycle);
             self.pwm = pwm;
         }
     }

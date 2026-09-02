@@ -20,7 +20,7 @@ use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
 use port_expander::dev::pcf8574::Pcf8574;
-use rtt_target::{rtt_init_print};
+use rtt_target::{rprintln, rtt_init_print};
 use stm32f1xx_hal::adc::SampleTime;
 use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
 
@@ -176,6 +176,14 @@ fn main() -> ! {
                     pin_controller.configure_output(&mut gpioa.crl, &mut afio.mapr, &mut rcc);
                 }
 
+                Action::ConfigurePWMInput => {
+                    rprintln!(
+                        "APB1ENR before = {:#x}",
+                        rcc.apb1enr().read().bits()
+                    );
+                    pin_controller.configure_input(&mut gpioa.crl, &mut rcc);
+                }
+
                 Action::SetDutyCyclePercent(value) => {
                     state.max_duty_cycle = pin_controller.get_max_duty(); 
                     state.set_duty_cycle_percent(value);
@@ -206,7 +214,7 @@ fn main() -> ! {
                     state.pwm_enabled = true;
                     pin_controller.enable_pwm();
                 }
-
+                
                 Action::ToggleEdit => {
                     ui.focused = !ui.focused;
                 }
@@ -224,8 +232,16 @@ fn main() -> ! {
 
                 Action::DelayMs(value) => delay.delay_ms(value),
 
+                Action::DisablePin => {
+                    pin_controller.disable();
+                }
+
                 _ => {}
             }
+        }
+
+        if pin_controller.mode() == pwm::Mode::Input {
+            state.input_frequency = pin_controller.read_pwm();
         }
 
         ui.update(&state);
