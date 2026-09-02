@@ -52,41 +52,49 @@ impl Controller {
         mapr: &mut stm32f1xx_hal::afio::MAPR,
         rcc: &mut Rcc,
     ) {
-        let pin2 = unsafe { core::ptr::read(&self.pin) };
-        let tim3 = self.tim3.take().unwrap();
-        let pwm = tim3.pwm_hz::<Tim3NoRemap, _, _>(
-            pin2.into_alternate_push_pull(crl),
-            mapr,
-            self.pwm_state.frequency,
-            rcc,
-        );
-
-        self.mode = Mode::Output;
-        self.pwm = Some(pwm);
+        if self.mode != Mode::Output {
+            let pin2 = unsafe { core::ptr::read(&self.pin) };
+            let tim3 = self.tim3.take().unwrap();
+            let pwm = tim3.pwm_hz::<Tim3NoRemap, _, _>(
+                pin2.into_alternate_push_pull(crl),
+                mapr,
+                self.pwm_state.frequency,
+                rcc,
+            );
+    
+            self.mode = Mode::Output;
+            self.pwm = Some(pwm);   
+        }
     }
 
     pub fn read_pwm(&self, clocks: &Clocks) -> HertzU32 {
         if self.mode == Mode::Input {
             let tim3 = self.tim3.as_ref().unwrap();
-            let period = tim3.ccr1().read().bits() as u32;
-            let high = tim3.ccr2().read().ccr().bits() as u32;
+            let period = tim3.ccr1().read().bits();
+            let _high = tim3.ccr2().read().ccr().bits() as u32;
             let pclk1 = clocks.pclk1().raw();
             let hclk = clocks.hclk().raw();
 
             let tim3_clk = if hclk == pclk1 { pclk1 } else { pclk1 * 2 };
 
-            if period != 0 {
-                return HertzU32::from_raw(tim3_clk / period);
-            }
+            return HertzU32::from_raw(tim3_clk.checked_div(period).unwrap_or_default());
         }
 
         HertzU32::from_raw(0)
     }
 
     pub fn enable_pwm(&mut self) {
-        let mut pwm = self.pwm.take();
-        pwm.as_mut().unwrap().enable(Channel::C1);
-        self.pwm = pwm;
+        if let Some(mut pwm) = self.pwm.take() {
+            pwm.enable(Channel::C1);
+            self.pwm = Some(pwm);
+        }
+    }
+
+    pub fn disable_pwm(&mut self) {
+        if let Some(mut pwm) = self.pwm.take() {
+            pwm.disable(Channel::C1);
+            self.pwm = Some(pwm);
+        }
     }
 
     pub fn disable(&mut self) {

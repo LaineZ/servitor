@@ -9,8 +9,6 @@ mod pwm;
 pub mod state;
 mod utils;
 
-use core::pin;
-
 #[allow(unused_imports)]
 use panic_rtt_target as _;
 //use panic_halt as _;
@@ -22,7 +20,7 @@ use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
 use port_expander::dev::pcf8574::Pcf8574;
-use rtt_target::{rprintln, rtt_init_print};
+use rtt_target::{rtt_init_print};
 use stm32f1xx_hal::adc::SampleTime;
 use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
 
@@ -201,7 +199,7 @@ fn main() -> ! {
 
                 Action::DisablePWM => {
                     state.pwm_enabled = false;
-                    pin_controller.disable();
+                    pin_controller.disable_pwm();
                 }
 
                 Action::EnablePWM => {
@@ -220,7 +218,6 @@ fn main() -> ! {
 
                 Action::SetPulse(value) => {
                     state.max_duty_cycle = pin_controller.get_max_duty();
-                    rprintln!("{}", pin_controller.get_max_duty());
                     state.set_pulse_time(value);
                     pin_controller.set_duty(state.duty_cycle());
                 }

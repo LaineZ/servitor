@@ -1,4 +1,3 @@
-use crate::menu::pwm_generator::PwmGenerator;
 use crate::menu::{Action, Button, LcdString, Menu, MessageBus};
 use crate::state::State;
 use crate::utils::SERVO_FREQUENCIES_HERTZ;
@@ -9,6 +8,7 @@ use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::OutputPin;
 use fugit::HertzU32;
 
+#[allow(unused)]
 #[derive(Debug)]
 enum Editing {
     None = 0,
@@ -49,7 +49,6 @@ impl ServoSweep {
             .ok();
         message_bus.push_back(Action::DelayMs(1000)).ok();
         message_bus.push_back(Action::DisablePWM).ok();
-        message_bus.push_back(Action::ConfigurePWMOutput).ok();
         self.running = false;
     }
 }
@@ -133,7 +132,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSweep {
         &mut self,
         delta: i16,
         speed: EncoderSpeed,
-        state: &State,
+        _state: &State,
         message_bus: &mut MessageBus,
     ) {
         let add_duration = match speed {

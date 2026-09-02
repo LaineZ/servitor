@@ -112,7 +112,7 @@ impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSignal {
         }
     }
 
-    fn update(&mut self, _state: &State, focused: bool, message_bus: &mut MessageBus) {
+    fn update(&mut self, _state: &State, focused: bool, _message_bus: &mut MessageBus) {
         if !focused {
             self.editing = Editing::None;
         }

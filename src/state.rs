@@ -1,6 +1,5 @@
 use core::time::Duration;
 use fugit::{HertzU32, RateExtU32};
-use rtt_target::rprintln;
 use stm32f1xx_hal::time::Hz;
 
 pub struct State {
@@ -70,10 +69,6 @@ impl State {
         let duty =
             duration.as_nanos() * self.frequency.to_Hz() as u128 * self.max_duty_cycle as u128
                 / 1_000_000_000;
-
-
-        rprintln!("freq: {} dc: {} max: {}", self.frequency().to_Hz(), self.duty_cycle(), self.max_duty_cycle);
-        
         self.duty_cycle = duty.clamp(0, self.max_duty_cycle as u128) as u16;
     }
 
