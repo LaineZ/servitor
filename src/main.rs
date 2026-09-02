@@ -5,8 +5,11 @@ mod battery;
 pub mod button;
 pub mod graphics;
 pub mod menu;
+mod pwm;
 pub mod state;
 mod utils;
+
+use core::pin;
 
 #[allow(unused_imports)]
 use panic_rtt_target as _;
@@ -14,13 +17,13 @@ use panic_rtt_target as _;
 
 use crate::battery::Battery;
 use crate::menu::Action;
+use crate::pwm::Controller;
 use crate::{button::Button, menu::Ui, state::State};
 use ag_lcd::{Cursor, LcdDisplay, Lines};
 use cortex_m_rt::entry;
 use port_expander::dev::pcf8574::Pcf8574;
-use rtt_target::rtt_init_print;
+use rtt_target::{rprintln, rtt_init_print};
 use stm32f1xx_hal::adc::SampleTime;
-use stm32f1xx_hal::timer::{Channel, Tim3NoRemap};
 use stm32f1xx_hal::{adc, i2c, pac, prelude::*, rcc};
 
 #[derive(Copy, Clone, Eq, PartialEq)]
@@ -66,11 +69,11 @@ fn main() -> ! {
     let _encoder_a = gpioa.pa0.into_pull_up_input(&mut gpioa.crl);
     let _encoder_b = gpioa.pa1.into_pull_up_input(&mut gpioa.crl);
     let mut battery_divider = gpioa.pa5.into_analog(&mut gpioa.crl);
-    let pwm_output = gpioa.pa6.into_alternate_push_pull(&mut gpioa.crl);
+    let pwm_output = gpioa.pa6.into_dynamic(&mut gpioa.crl);
 
+    let tim1 = dp.TIM1;
     let tim2 = dp.TIM2;
     let tim3 = dp.TIM3;
-    let tim1 = dp.TIM1;
 
     unsafe {
         tim2.ccmr1_input().modify(|_, w| {
@@ -114,9 +117,7 @@ fn main() -> ! {
 
     let mut last = tim2.cnt().read().cnt().bits() as i16 / 4;
     let mut state = State::new();
-
-    let mut pwm =
-        tim3.pwm_hz::<Tim3NoRemap, _, _>(pwm_output, &mut afio.mapr, state.frequency(), &mut rcc);
+    let mut pin_controller = Controller::new(pwm_output, tim3);
 
     // ебнуть волтаж дивайдер чтобы не пердело
     for _ in 0..1000 {
@@ -173,35 +174,39 @@ fn main() -> ! {
                     }
                 }
 
+                Action::ConfigurePWMOutput => {
+                    pin_controller.configure_output(&mut gpioa.crl, &mut afio.mapr, &mut rcc);
+                }
+
                 Action::SetDutyCyclePercent(value) => {
-                    state.max_duty_cycle = pwm.get_max_duty();
+                    state.max_duty_cycle = pin_controller.get_max_duty(); 
                     state.set_duty_cycle_percent(value);
-                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                    pin_controller.set_duty(state.duty_cycle());
                 }
 
                 Action::SetFrequency(hertz) => {
-                    state.max_duty_cycle = pwm.get_max_duty();
+                    state.max_duty_cycle = pin_controller.get_max_duty();
                     state.set_frequency(hertz);
-                    pwm.set_period(hertz);
+                    pin_controller.set_period(hertz);
                 }
 
                 Action::TogglePWM => {
                     state.pwm_enabled = !state.pwm_enabled;
                     if state.pwm_enabled {
-                        pwm.enable(Channel::C1);
+                        pin_controller.enable_pwm();
                     } else {
-                        pwm.disable(Channel::C1);
+                        pin_controller.disable();
                     }
                 }
 
                 Action::DisablePWM => {
                     state.pwm_enabled = false;
-                    pwm.disable(Channel::C1);
+                    pin_controller.disable();
                 }
 
                 Action::EnablePWM => {
                     state.pwm_enabled = true;
-                    pwm.enable(Channel::C1);
+                    pin_controller.enable_pwm();
                 }
 
                 Action::ToggleEdit => {
@@ -210,17 +215,17 @@ fn main() -> ! {
 
                 Action::SetDutyCycle(value) => {
                     state.set_duty_cycle(value);
-                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                    pin_controller.set_duty(state.duty_cycle());
                 }
 
                 Action::SetPulse(value) => {
+                    state.max_duty_cycle = pin_controller.get_max_duty();
+                    rprintln!("{}", pin_controller.get_max_duty());
                     state.set_pulse_time(value);
-                    pwm.set_duty(Channel::C1, state.duty_cycle());
+                    pin_controller.set_duty(state.duty_cycle());
                 }
 
-                Action::DelayMs(value) => {
-                    delay.delay_ms(value)
-                }
+                Action::DelayMs(value) => delay.delay_ms(value),
 
                 _ => {}
             }

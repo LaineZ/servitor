@@ -1,13 +1,13 @@
 use crate::menu::pwm_generator::Editing;
 use crate::menu::{Action, Button, LcdString, Menu, MessageBus};
 use crate::state::State;
+use crate::utils::SERVO_FREQUENCIES_HERTZ;
 use crate::{EncoderSpeed, utils};
 use core::fmt::Write;
 use core::time::Duration;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::OutputPin;
-use fugit::{HertzU32};
-use crate::utils::SERVO_FREQUENCIES_HERTZ;
+use fugit::HertzU32;
 
 #[derive(Debug)]
 pub struct ServoSignal {
@@ -26,6 +26,7 @@ impl ServoSignal {
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSignal {
     fn init(&mut self, _state: &State, message_bus: &mut MessageBus) {
+        message_bus.push_back(Action::ConfigurePWMOutput).ok();
         message_bus
             .push_back(Action::SetFrequency(HertzU32::from_raw(50)))
             .ok();

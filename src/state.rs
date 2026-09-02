@@ -1,5 +1,6 @@
 use core::time::Duration;
 use fugit::{HertzU32, RateExtU32};
+use rtt_target::rprintln;
 use stm32f1xx_hal::time::Hz;
 
 pub struct State {
@@ -56,7 +57,7 @@ impl State {
 
     pub fn pulse_time(&self) -> Duration {
         if self.duty_cycle == 0 || self.frequency().to_Hz() == 0 {
-            return Duration::ZERO
+            return Duration::ZERO;
         }
 
         Duration::from_nanos(
@@ -70,6 +71,9 @@ impl State {
             duration.as_nanos() * self.frequency.to_Hz() as u128 * self.max_duty_cycle as u128
                 / 1_000_000_000;
 
+
+        rprintln!("freq: {} dc: {} max: {}", self.frequency().to_Hz(), self.duty_cycle(), self.max_duty_cycle);
+        
         self.duty_cycle = duty.clamp(0, self.max_duty_cycle as u128) as u16;
     }
 

@@ -4,12 +4,12 @@ use embedded_hal::{delay::DelayNs, digital::OutputPin};
 
 use crate::menu::info::Info;
 use crate::menu::servo_signal::ServoSignal;
+use crate::menu::servo_sweep::ServoSweep;
 use crate::menu::{Button, MessageBus};
 use crate::{
     menu::{Action, LcdString, Menu, Screen, pwm_generator::PwmGenerator, settings::Settings},
     state::State,
 };
-use crate::menu::servo_sweep::ServoSweep;
 
 #[derive(Debug)]
 pub struct Main {}
@@ -28,7 +28,7 @@ impl Default for Main {
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for Main {
     fn len(&self) -> u8 {
-        4
+        5
     }
 
     fn entry(&self, index: u8, _state: &State, buf: &mut LcdString) {

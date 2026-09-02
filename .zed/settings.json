@@ -4,7 +4,7 @@
       "initialization_options": {
         "check": {
           "allTargets": false,
-          "targets": "thumbv7em-none-eabi"
+          "targets": "thumbv7m-none-eabi"
         }
       }
     }

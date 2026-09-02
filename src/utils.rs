@@ -2,7 +2,6 @@ use crate::menu::LcdString;
 use core::fmt::Write;
 use fugit::HertzU32;
 
-
 pub const SERVO_FREQUENCIES_HERTZ: [u32; 2] = [50, 100];
 
 pub fn format_freq(buf: &mut LcdString, frequency: HertzU32) {

@@ -9,7 +9,7 @@ nb = "1"
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.5"
 # Panic behaviour, see https://crates.io/keywords/panic-impl for alternatives
-panic-halt = "1.0.0"
+#panic-halt = "1.0.0"
 fugit = "0.3.9"
 rtt-target = "0.6.2"
 ag-lcd = { version = "0.3.0", features = ["i2c", "port-expander"] }

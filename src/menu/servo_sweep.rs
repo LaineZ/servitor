@@ -47,12 +47,19 @@ impl ServoSweep {
         message_bus
             .push_back(Action::SetPulse(self.start_duration))
             .ok();
+        message_bus.push_back(Action::DelayMs(1000)).ok();
         message_bus.push_back(Action::DisablePWM).ok();
+        message_bus.push_back(Action::ConfigurePWMOutput).ok();
         self.running = false;
     }
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for ServoSweep {
+
+    fn init(&mut self, _state: &State, message_bus: &mut MessageBus) {
+        message_bus.push_back(Action::ConfigurePWMOutput).ok();
+    }
+    
     fn len(&self) -> u8 {
         if !self.running { 5 } else { 2 }
     }

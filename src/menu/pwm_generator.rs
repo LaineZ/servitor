@@ -67,7 +67,8 @@ impl Default for PwmGenerator {
 }
 
 impl<T: OutputPin + Sized, D: DelayNs + Sized> Menu<T, D> for PwmGenerator {
-    fn init(&mut self, state: &State, _message_bus: &mut MessageBus) {
+    fn init(&mut self, state: &State, message_bus: &mut MessageBus) {
+        message_bus.push_back(Action::ConfigurePWMOutput).ok();
         self.duty_percent = Some(state.duty_cycle_percent())
     }
 
